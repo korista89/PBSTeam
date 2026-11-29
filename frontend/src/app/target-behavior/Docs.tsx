@@ -563,10 +563,10 @@ export function HandoverStep({ head, bip, setBip, save, logs, behaviors }: {
 // 칸: 경은PBS 지원 단계(자동) + 학습면·생활면·건강면·기타 유의사항(입력 4칸, 꼭 알아 둘 점 체크는 기타 칸 위).
 // 주민등록번호·주소·연락처·보호자 이름은 받지 않는다(학교 업무관리시스템 자료를 따른다).
 export const PROFILE_ROWS: Row[] = [
-    ["학습면", "learning", "읽기·쓰기·셈 수준, 잘 배우는 방법, 의사소통(말·AAC·그림카드·몸짓, 지시 이해, 예/아니요·아픔 표현)"],
-    ["생활면", "life", "식사(음식 형태)·용변·옷 입기, 이동·등하교 인계, 친구·교사와의 관계, 일과·수면"],
-    ["건강면", "health", "약 복용·뇌전증·알레르기·의료적 지원·보장구, 감각 민감성, 응급 시 대처 순서"],
-    ["기타 유의사항", "guide", "좋아하는 것·강점, 효과적인 지도 방법, 피해야 할 상황, 힘들 때 신호·진정 방법, 지원 인력·가정 소통"],
+    ["학습면", "learning", "의사소통(표현·이해), 읽기·쓰기, 수·인지·생활기능, 수업 참여·착석·촉구, 학습 강점·선호 활동"],
+    ["생활면", "life", "식사·급식, 용변·신변·옷 입기, 이동·등하교·인계, 또래·교사 관계, 일과·생활 습관"],
+    ["건강면", "health", "건강·컨디션, 복약·뇌전증·질환, 의료적 지원·보장구, 알레르기·감각 민감성, 응급 대처"],
+    ["기타 유의사항", "guide", "선호·강화제, 효과적인 지도·전환 방법, 위기행동 유의점(상세는 BIP 참고), 지원 인력·가정 협력"],
 ];
 const PROFILE_GROUPS: Record<string, BankGroup[]> = {
     ...PROFILE_BANK,
@@ -729,22 +729,24 @@ function ProfileSentencePicker({ value, onChange, groups, domains }: {
                         </div>
                     </div>
                 )}
-                <div>
-                    {domains.length > 0 && <div style={{ fontWeight: 700, color: "#64748b", fontSize: "8pt", marginBottom: 4 }}>세부 예시 문장 (체크해 추가)</div>}
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "4px 14px" }}>
-                        {groups.map(g => (
-                            <div key={g.group}>
-                                <div style={{ fontWeight: 700, color: "#475569", margin: "4px 0 2px" }}>{g.group}</div>
-                                {g.items.map(t => (
-                                    <label key={t} style={{ display: "flex", gap: 4, alignItems: "flex-start", cursor: "pointer", lineHeight: 1.45, padding: "1px 0" }}>
-                                        <input type="checkbox" checked={hasBank(t)} onChange={() => toggleBank(t)} style={{ marginTop: 2 }} />
-                                        <span style={{ color: hasBank(t) ? "#1e293b" : "#475569" }}>{t}</span>
-                                    </label>
-                                ))}
-                            </div>
-                        ))}
+                {groups.length > 0 && (
+                    <div>
+                        {domains.length > 0 && <div style={{ fontWeight: 700, color: "#64748b", fontSize: "8pt", marginBottom: 4 }}>세부 예시 문장 (체크해 추가)</div>}
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "4px 14px" }}>
+                            {groups.map(g => (
+                                <div key={g.group}>
+                                    <div style={{ fontWeight: 700, color: "#475569", margin: "4px 0 2px" }}>{g.group}</div>
+                                    {g.items.map(t => (
+                                        <label key={t} style={{ display: "flex", gap: 4, alignItems: "flex-start", cursor: "pointer", lineHeight: 1.45, padding: "1px 0" }}>
+                                            <input type="checkbox" checked={hasBank(t)} onChange={() => toggleBank(t)} style={{ marginTop: 2 }} />
+                                            <span style={{ color: hasBank(t) ? "#1e293b" : "#475569" }}>{t}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
                     </div>
-                </div>
+                )}
             </div>
         </details>
     );
