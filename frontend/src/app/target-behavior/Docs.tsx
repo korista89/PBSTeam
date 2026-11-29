@@ -717,27 +717,28 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds 
                                                             fontSize: "7.5pt",
                                                             fontWeight: active || recommended ? 700 : 500,
                                                             border: active
-                                                                ? "1px solid #1d4ed8"
+                                                                ? "1px solid #1e3a8a"
                                                                 : conflicting
-                                                                    ? "1px solid #fca5a5"
+                                                                    ? "1px solid #ef4444"
                                                                     : recommended
-                                                                        ? "1px solid #60a5fa"
+                                                                        ? "1px solid #2563eb"
                                                                         : "1px solid #cbd5e1",
                                                             background: active
-                                                                ? "#1d4ed8"
+                                                                ? "#1e3a8a"
                                                                 : conflicting
-                                                                    ? "#fef2f2"
+                                                                    ? "#fee2e2"
                                                                     : recommended
-                                                                        ? "#eff6ff"
+                                                                        ? "#dbeafe"
                                                                         : "#fff",
                                                             color: active
                                                                 ? "#fff"
                                                                 : conflicting
-                                                                    ? "#dc2626"
+                                                                    ? "#b91c1c"
                                                                     : recommended
                                                                         ? "#1d4ed8"
                                                                         : "#334155",
-                                                            opacity: conflicting ? 0.72 : 1,
+                                                            textDecoration: conflicting ? "line-through" : "none",
+                                                            opacity: conflicting ? 0.85 : 1,
                                                             cursor: conflicting ? "not-allowed" : "pointer",
                                                         }}
                                                     >
@@ -753,7 +754,7 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds 
                         <div style={{ fontSize: "7.5pt", color: "#64748b", marginTop: 6, display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "center" }}>
                             <span>버튼을 누르면 특성 문장이 위 입력칸에 바로 들어가며 직접 수정할 수 있습니다.</span>
                             <span style={{ color: "#1d4ed8", fontWeight: 700 }}>■ 푸른색: 연관 추천</span>
-                            <span style={{ color: "#dc2626", fontWeight: 700 }}>■ 붉은색: 상반 항목(선택 불가)</span>
+                            <span style={{ color: "#b91c1c", fontWeight: 700 }}>■ 붉은색: 동시 해당 불가</span>
                         </div>
                     </div>
                 )}
