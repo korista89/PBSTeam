@@ -112,7 +112,23 @@ export function Inp({ value, onChange, type = "text", placeholder, width }: { va
     return <input type={type} value={value || ""} placeholder={placeholder} onChange={e => onChange(e.target.value)} style={{ ...cellBox, ...(width ? { width } : {}) }} />;
 }
 export function Area({ value, onChange, placeholder, rows = 3 }: { value: string; onChange: (v: string) => void; placeholder?: string; rows?: number }) {
-    return <textarea value={value || ""} placeholder={placeholder} onChange={e => onChange(e.target.value)} rows={Math.max(rows, (value || "").split("\n").length + 1)} style={{ ...cellBox, resize: "vertical", lineHeight: 1.6 }} />;
+    const ref = React.useRef<HTMLTextAreaElement>(null);
+    React.useLayoutEffect(() => {
+        const el = ref.current;
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = `${el.scrollHeight}px`;
+    }, [value]);
+    return (
+        <textarea
+            ref={ref}
+            value={value || ""}
+            placeholder={placeholder}
+            onChange={e => onChange(e.target.value)}
+            rows={rows}
+            style={{ ...cellBox, resize: "vertical", lineHeight: 1.6, overflowY: "hidden" }}
+        />
+    );
 }
 // 예시 문장 고르기(작성 도우미): 체크하면 칸 끝에 붙고, 끄면 그 문장을 뺀다. 학생정보는 문단(sep " "), 다른 문서는 줄(sep "\n").
 // isOn·onToggle을 주면 글 칸이 아닌 곳(위기행동 보고서 경위의 줄 목록 등)에도 같은 모양으로 쓴다.
