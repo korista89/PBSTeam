@@ -9,7 +9,7 @@ import Profiles from "./Profiles";
 export default function StudentInfoPage() {
     return (
         <AuthCheck>
-            <AppShell currentPage="student-info" title="📇 학생정보 및 이해자료"
+            <AppShell currentPage="student-info" title="📇 학생정보 및 이해자료 작성 도우미"
                 subtitle="제출 의무가 없는 작성 도우미입니다. 예시 문장을 골라 초안을 만들고 미리보기에서 한글(HWPX)로 저장해 쓰세요. AI에는 쓰이지 않습니다.">
                 <Profiles />
             </AppShell>

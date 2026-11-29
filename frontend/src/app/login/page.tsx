@@ -120,8 +120,8 @@ export default function LoginPage() {
             const userData = response.data.user;
             login(userData);
 
-            // 첫 화면: 대시보드(관리자 전교·과정부장 과정·담임 학급), 늘봄실장은 위기행동기록
-            router.push(userData?.role === "afterschool" ? '/behavior' : '/');
+            // 첫 화면: 학생정보 및 이해자료 작성 도우미(늘봄실장은 위기행동기록)
+            router.push(userData?.role === "afterschool" ? '/behavior' : '/student-info');
 
         } catch (err: any) {
             const d = err.response?.data?.detail;

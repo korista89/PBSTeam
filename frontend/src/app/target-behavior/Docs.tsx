@@ -7,7 +7,11 @@ import axios from "axios";
 import { API_BASE_URL } from "../constants";
 import MeetingNotesSection from "./MeetingNotes";
 import { Bip, StudentHead, SentencePicker, BankArea, parseJson, splitNumbered, today, kDate, Inp, Area, Sel, DateRange, SectionSheet, sheetBox, HandoverCharts, HandoverChartData, TierMonth, planInfo, outcomeOf, planFidelity } from "./shared";
-import { PROFILE_BANK, PROFILE_FLAGS, BankGroup } from "./profileBank";
+import {
+    PROFILE_BANK, PROFILE_FLAGS, PROFILE_FLAG_SENTENCES,
+    CHECKLIST_DOMAINS, CHECKLIST_SENTENCE_BANK, isOptionConflicting,
+    BankGroup, ChecklistDomain,
+} from "./profileBank";
 import { DOC_BANK } from "./docBank";
 import { AIBox, ApplyMode, AutoArea, card, dOf, err, fetchBehaviorSummaries, mergeInto, openPrint } from "./Steps";
 
@@ -582,6 +586,170 @@ export function pbsSupportText(tier: string, bip: Bip) {
     return tb ? `${stage}\n표적행동: ${tb} (자세한 내용은 행동중재계획 참고)` : stage;
 }
 
+// 문장 추가·제거 헬퍼(학생정보 문단형)
+const cleanJoin = (base: string, add: string) => [base.trimEnd(), add].filter(Boolean).join(" ");
+const cleanRemove = (base: string, target: string) =>
+    base.replace(target, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
+
+// 학생정보 예시 문장 고르기: 경은학교 표준 기능 특성 체크리스트(8영역) + 세부 예시 문장을 <details> 안에서 함께 제공
+function ProfileSentencePicker({ value, onChange, groups, domains }: {
+    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[];
+}) {
+    const [styleIdx, setStyleIdx] = useState<Record<string, number>>({});
+    const text = value || "";
+
+    const matchedVariant = (domKey: string, opt: string): string | null => {
+        const variants = CHECKLIST_SENTENCE_BANK[domKey]?.[opt] || [];
+        return variants.find(v => text.includes(v)) || null;
+    };
+
+    const toggleOption = (domKey: string, opt: string, domIdx: number) => {
+        const existing = matchedVariant(domKey, opt);
+        if (existing) {
+            onChange(cleanRemove(text, existing));
+            return;
+        }
+        const variants = CHECKLIST_SENTENCE_BANK[domKey]?.[opt] || [];
+        const sIdx = styleIdx[domKey] ?? (domIdx % 3);
+        const sentence = variants[sIdx % variants.length];
+        if (!sentence) return;
+        onChange(cleanJoin(text, sentence));
+    };
+
+    const cycleStyle = (dom: ChecklistDomain, domIdx: number) => {
+        const nextIdx = ((styleIdx[dom.key] ?? (domIdx % 3)) + 1) % 3;
+        setStyleIdx(prev => ({ ...prev, [dom.key]: nextIdx }));
+        let nextText = text;
+        dom.options.forEach((opt, i) => {
+            const cur = (CHECKLIST_SENTENCE_BANK[dom.key]?.[opt] || []).find(v => nextText.includes(v));
+            if (cur) {
+                const variants = CHECKLIST_SENTENCE_BANK[dom.key]?.[opt] || [];
+                const replacement = variants[(nextIdx + i) % variants.length];
+                if (replacement) nextText = nextText.replace(cur, replacement);
+            }
+        });
+        if (nextText !== text) onChange(nextText);
+    };
+
+    const fillUnchecked = () => {
+        let nextText = text;
+        domains.forEach((dom, idx) => {
+            const hasAny = dom.options.some(opt => (CHECKLIST_SENTENCE_BANK[dom.key]?.[opt] || []).some(v => nextText.includes(v)));
+            if (!hasAny) {
+                const variants = CHECKLIST_SENTENCE_BANK[dom.key]?.["미확인"] || [];
+                const sentence = variants[(styleIdx[dom.key] ?? (idx % 3)) % variants.length];
+                if (sentence) nextText = cleanJoin(nextText, sentence);
+            }
+        });
+        if (nextText !== text) onChange(nextText);
+    };
+
+    const hasBank = (t: string) => text.includes(t);
+    const toggleBank = (t: string) => onChange(hasBank(t) ? cleanRemove(text, t) : cleanJoin(text, t));
+
+    const activeDomains = domains.filter(d => d.options.some(opt => matchedVariant(d.key, opt))).length;
+    const checklistCount = domains.reduce((k, d) => k + d.options.filter(opt => matchedVariant(d.key, opt)).length, 0);
+    const bankCount = groups.reduce((k, g) => k + g.items.filter(hasBank).length, 0);
+    const totalCount = checklistCount + bankCount;
+
+    return (
+        <details className="no-print" style={{ marginTop: 4, fontSize: "8.5pt" }}>
+            <summary style={{ cursor: "pointer", color: "#4338ca", fontWeight: 700 }}>
+                ＋ 예시 문장 고르기{totalCount ? ` (${totalCount}개 넣음)` : ""}
+            </summary>
+            <div style={{ padding: "8px 4px 4px", display: "flex", flexDirection: "column", gap: 10 }}>
+                {domains.length > 0 && (
+                    <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: 10 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                            <div style={{ fontWeight: 800, color: "#1e293b", fontSize: "8.5pt" }}>
+                                경은학교 기능 특성 체크리스트 ({activeDomains}/{domains.length}개 영역 선택됨)
+                            </div>
+                            <button
+                                type="button"
+                                onClick={fillUnchecked}
+                                style={{ padding: "2px 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", color: "#475569", fontSize: "7.5pt", fontWeight: 700, cursor: "pointer" }}
+                            >
+                                미선택 영역 &apos;미확인&apos; 일괄 채우기
+                            </button>
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 8 }}>
+                            {domains.map((dom, domIdx) => {
+                                const picked = dom.options.filter(opt => matchedVariant(dom.key, opt));
+                                return (
+                                    <div key={dom.key} style={{ padding: 8, borderRadius: 6, border: picked.length ? "1px solid #93c5fd" : "1px solid #e2e8f0", background: "#fff" }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
+                                            <span style={{ fontWeight: 700, color: "#334155", fontSize: "8pt" }}>
+                                                {dom.label}{picked.length > 0 && <span style={{ marginLeft: 4, color: "#059669" }}>✓</span>}
+                                            </span>
+                                            {picked.length > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => cycleStyle(dom, domIdx)}
+                                                    title="같은 선택 항목을 다른 문장 스타일로 바꿔 봅니다"
+                                                    style={{ padding: "1px 6px", borderRadius: 5, border: "1px solid #cbd5e1", background: "#f8fafc", color: "#475569", fontSize: "7.2pt", fontWeight: 700, cursor: "pointer" }}
+                                                >
+                                                    다른 표현 ↻
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                                            {dom.options.map(opt => {
+                                                const active = picked.includes(opt);
+                                                const conflicting = isOptionConflicting(dom.key, opt, picked);
+                                                return (
+                                                    <button
+                                                        key={opt}
+                                                        type="button"
+                                                        disabled={conflicting}
+                                                        title={conflicting ? "선택한 항목과 상반되어 함께 선택할 수 없습니다." : undefined}
+                                                        onClick={() => toggleOption(dom.key, opt, domIdx)}
+                                                        style={{
+                                                            padding: "2px 7px",
+                                                            borderRadius: 999,
+                                                            fontSize: "7.5pt",
+                                                            fontWeight: active ? 700 : 500,
+                                                            border: active ? "1px solid #2563eb" : "1px solid #cbd5e1",
+                                                            background: active ? "#2563eb" : "#fff",
+                                                            color: active ? "#fff" : "#334155",
+                                                            opacity: conflicting ? 0.35 : 1,
+                                                            cursor: conflicting ? "not-allowed" : "pointer",
+                                                        }}
+                                                    >
+                                                        {opt}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <div style={{ fontSize: "7.5pt", color: "#64748b", marginTop: 6 }}>
+                            버튼을 누르면 특성 문장이 위 입력칸에 바로 들어가며 직접 수정할 수 있습니다. 상반되는 항목은 자동으로 흐리게 표시됩니다.
+                        </div>
+                    </div>
+                )}
+                <div>
+                    {domains.length > 0 && <div style={{ fontWeight: 700, color: "#64748b", fontSize: "8pt", marginBottom: 4 }}>세부 예시 문장 (체크해 추가)</div>}
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "4px 14px" }}>
+                        {groups.map(g => (
+                            <div key={g.group}>
+                                <div style={{ fontWeight: 700, color: "#475569", margin: "4px 0 2px" }}>{g.group}</div>
+                                {g.items.map(t => (
+                                    <label key={t} style={{ display: "flex", gap: 4, alignItems: "flex-start", cursor: "pointer", lineHeight: 1.45, padding: "1px 0" }}>
+                                        <input type="checkbox" checked={hasBank(t)} onChange={() => toggleBank(t)} style={{ marginTop: 2 }} />
+                                        <span style={{ color: hasBank(t) ? "#1e293b" : "#475569" }}>{t}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            </div>
+        </details>
+    );
+}
+
 export function ProfileStep({ head, bip, setBip, save, tier }: {
     head: StudentHead; bip: Bip; setBip: (b: Bip) => void; save: (b: Bip) => Promise<void>; tier: string;
 }) {
@@ -593,7 +761,17 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
     const val = (f: string) => prose(f === "learning" ? [cur.learning, cur.comm].map(x => (x || "").trim()).filter(Boolean).join("\n") : cur[f] || "");
     const setVal = (f: string, v: string) => set(f === "learning" ? { learning: v, comm: "" } : { [f]: v });
     const flags = (cur.flags || "").split(", ").filter(Boolean);
-    const setFlags = (f: string[]) => set({ flags: PROFILE_FLAGS.filter(x => f.includes(x)).join(", ") });
+    const toggleFlag = (x: string) => {
+        const on = flags.includes(x);
+        const nextFlags = PROFILE_FLAGS.filter(f => (on ? flags.filter(v => v !== x) : [...flags, x]).includes(f)).join(", ");
+        const sentence = PROFILE_FLAG_SENTENCES[x];
+        let nextGuide = val("guide");
+        if (sentence) {
+            if (!on && !nextGuide.includes(sentence)) nextGuide = cleanJoin(nextGuide, sentence);
+            else if (on && nextGuide.includes(sentence)) nextGuide = cleanRemove(nextGuide, sentence);
+        }
+        set({ flags: nextFlags, guide: nextGuide });
+    };
     // 이미 있는 자료(인수인계·행동중재계획)로 빈 칸만 채운다
     const fill = () => {
         const j = (...v: string[]) => v.map(x => (x || "").trim()).filter(Boolean).join("\n");
@@ -616,7 +794,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
         {PROFILE_FLAGS.map(x => {
             const on = flags.includes(x);
             return <label key={x} style={{ display: "inline-flex", gap: 3, alignItems: "center", cursor: "pointer", padding: "1px 6px", borderRadius: 10, border: `1px solid ${on ? "#dc2626" : "#cbd5e1"}`, background: on ? "#fef2f2" : "#fff", color: on ? "#b91c1c" : "#475569", fontWeight: on ? 700 : 400 }}>
-                <input type="checkbox" checked={on} onChange={() => setFlags(on ? flags.filter(f => f !== x) : [...flags, x])} style={{ margin: 0 }} />{x}
+                <input type="checkbox" checked={on} onChange={() => toggleFlag(x)} style={{ margin: 0 }} />{x}
             </label>;
         })}
     </div>;
@@ -626,7 +804,12 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
         ...PROFILE_ROWS.map(([t, f, ph]): [string, React.ReactNode] => [t, <div key={f}>
             {f === "guide" && flagBox}
             <Area value={val(f)} onChange={v => setVal(f, v)} placeholder={ph} rows={3} />
-            <SentencePicker value={val(f)} onChange={v => setVal(f, v)} groups={PROFILE_GROUPS[f] || []} />
+            <ProfileSentencePicker
+                value={val(f)}
+                onChange={v => setVal(f, v)}
+                groups={PROFILE_GROUPS[f] || []}
+                domains={CHECKLIST_DOMAINS.filter(d => d.section === f)}
+            />
         </div>]),
     ];
     const printSections: [string, string][] = [
