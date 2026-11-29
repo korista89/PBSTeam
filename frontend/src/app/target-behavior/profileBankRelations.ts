@@ -1,0 +1,206 @@
+// 경은학교 학생 이해 체크리스트 — 전 영역 교차 상반(붉은 색) 및 교차 추천(푸른 색) 규칙.
+// ItemId 형식: "${domKey}::${opt}"
+
+export type ItemId = string;
+export const itemKey = (domKey: string, opt: string): ItemId => `${domKey}::${opt}`;
+
+// 같은 영역·다른 영역·다른 칸을 통틀어 동시에 해당할 수 없는 상반 쌍 (양방향 적용)
+export const CROSS_EXCLUSION_PAIRS: [ItemId, ItemId][] = [
+    // 학습면 내부 교차
+    ["comm_expr::문장 구어로 의사 표현 가능", "comm_comp::상황·또래 행동 단서 보고 따름"],
+    ["literacy::짧은 글 읽고 중심 내용 이해", "comm_comp::상황·또래 행동 단서 보고 따름"],
+    ["engagement_prompt::촉구 없이 독립 수행 가능", "comm_comp::상황·또래 행동 단서 보고 따름"],
+
+    // 학습면 ↔ 건강면
+    ["comm_expr::문장 구어로 의사 표현 가능", "health_general::아픔 표현 어려워 표정·행동 관찰"],
+
+    // 생활면 ↔ 건강면
+    ["mobility_commute::혼자 걷기·계단 이용 안정적", "devices::수동·전동 휠체어(잠금·안전벨트 점검)"],
+    ["mobility_commute::혼자 걷기·계단 이용 안정적", "devices::워커·보행기·지팡이(안전 점검)"],
+    ["mobility_commute::휠체어·워커 이용해 이동", "devices::사용 중인 보장구 없음"],
+    ["meal::편식 없이 급식을 골고루 먹음", "health_general::저체중·식욕 저하로 영양 관찰"],
+
+    // 건강면 내부 교차
+    ["health_general::전반적 건강 양호·특이사항 없음", "emergency::뇌전증(발작) 이력(피로 시 소발작 주의)"],
+    ["health_general::전반적 건강 양호·특이사항 없음", "medical_support::경관식(위루관) 보건교사 지원"],
+    ["health_general::전반적 건강 양호·특이사항 없음", "medical_support::청결간헐도뇨(CIC) 지원 필요"],
+    ["health_general::전반적 건강 양호·특이사항 없음", "medical_support::가래 흡인(석션) 보건교사 연계"],
+    ["health_general::전반적 건강 양호·특이사항 없음", "medical_support::혈당 측정·인슐린 등 당뇨 관리"],
+    ["medication::현재 복용하는 약물 없음", "emergency::보건실에 응급 약(○○) 보관 중"],
+    ["allergy_sensory::확인된 알레르기·감각 민감성 없음", "emergency::알레르기 이상 반응 시 보건교사 즉시 알림"],
+    ["allergy_sensory::확인된 알레르기·감각 민감성 없음", "emergency::중증 알레르기(에피펜 등) 응급 지침"],
+];
+
+// 하나를 선택하면 같은 영역·다른 영역·다른 칸의 연관 항목을 푸른 색으로 추천 (단방향)
+export const RECOMMEND_RULES: Record<ItemId, ItemId[]> = {
+    // ── 학습면 기반 추천 ──
+    "comm_expr::AAC·그림카드(PECS) 사용": [
+        "comm_comp::그림·사진 등 시각 단서 병행 시 이해",
+        "teaching_env::'먼저-다음' 시각 보드 활용",
+        "teaching_env::시각 일과표로 하루 흐름 안내",
+        "school_collab::통합학급·전담 교사와 지도 원칙 공유",
+        "family_collab::가정과 동일한 보상·규칙 일관 적용",
+    ],
+    "comm_expr::사진·상징 보드로 선택 표현": [
+        "comm_comp::그림·사진 등 시각 단서 병행 시 이해",
+        "teaching_env::'먼저-다음' 시각 보드 활용",
+        "reinforcer::선택권(2지선다) 제공 시 참여 향상",
+    ],
+    "comm_comp::예/아니요 비일관(양자택일 확인 필요)": [
+        "reinforcer::선택권(2지선다) 제공 시 참여 향상",
+        "comm_expr::사진·상징 보드로 선택 표현",
+    ],
+    "literacy::문자 인식 어려움(실물·시각 중심)": [
+        "comm_comp::그림·사진 등 시각 단서 병행 시 이해",
+        "comm_comp::교사 시범(모델링) 관찰 후 모방",
+        "cognition_func::사진 순서표 보고 작업 독립 수행",
+    ],
+    "engagement_prompt::3~5분 짧은 과제 후 휴식 필요": [
+        "teaching_env::남은 과제량(개수·타이머) 시각화",
+        "teaching_env::과제 난이도 조절·단계 분할 제시",
+        "reinforcer::선호 물건·활동(○○) 강화제 활용",
+    ],
+
+    // ── 생활면 기반 추천 ──
+    "meal::삼킴·질식 주의(잘게 자르기·다짐식)": [
+        "meal::급하게 먹음(한 입 양·속도 조절)",
+        "school_collab::특수교육실무사 식사·이동·용변 지원",
+    ],
+    "toileting::기저귀 사용(정기 확인·교체)": [
+        "toileting::용변·환복 지원(같은 성별 어른)",
+        "dressing_tidy::실수 대비 여벌 옷 교실 비치",
+        "school_collab::특수교육실무사 식사·이동·용변 지원",
+        "family_collab::생리·배변·식사 변화 가정과 수시 공유",
+    ],
+    "toileting::소변 독립·대변 뒤처리 지원 필요": [
+        "toileting::용변·환복 지원(같은 성별 어른)",
+        "dressing_tidy::실수 대비 여벌 옷 교실 비치",
+        "school_collab::특수교육실무사 식사·이동·용변 지원",
+    ],
+    "toileting::생리 기간 위생용품 교체 지원": [
+        "toileting::용변·환복 지원(같은 성별 어른)",
+        "family_collab::생리·배변·식사 변화 가정과 수시 공유",
+    ],
+    "mobility_commute::휠체어·워커 이용해 이동": [
+        "devices::수동·전동 휠체어(잠금·안전벨트 점검)",
+        "devices::워커·보행기·지팡이(안전 점검)",
+        "devices::자세 유지 의자·스탠더(책상 높이 맞춤)",
+        "school_collab::특수교육실무사 식사·이동·용변 지원",
+    ],
+    "mobility_commute::낙상·보행 보조(계단 손잡이·동행)": [
+        "mobility_commute::교외·복도 이동 시 밀착 동행 필요",
+        "devices::안전모·보호대 등 안전 장비 착용",
+        "school_collab::특수교육실무사 식사·이동·용변 지원",
+    ],
+    "mobility_commute::통학버스 이용 등하교": [
+        "mobility_commute::통학버스 승하차 시 담당자 직접 인계",
+        "school_collab::통학버스 실무사와 등하교 인계 연계",
+    ],
+    "routine::일과 변화에 긴장하는 편": [
+        "teaching_env::낯선 활동·일정 변경 사전 예고",
+        "teaching_env::시각 일과표로 하루 흐름 안내",
+        "teaching_env::'먼저-다음' 시각 보드 활용",
+    ],
+
+    // ── 건강면 기반 추천 ──
+    "health_general::수면 불규칙(오전 졸림·피로 잦음)": [
+        "family_collab::아침 수면·복약 여부 등교 시 확인",
+        "family_collab::알림장·앱으로 매일 컨디션 공유",
+    ],
+    "medication::학교에서 투약(투약의뢰서 확인)": [
+        "medication::정해진 투약 시간 엄수 필요",
+        "school_collab::보건교사와 투약·응급 절차 사전 공유",
+        "family_collab::아침 수면·복약 여부 등교 시 확인",
+    ],
+    "medication::뇌전증 관련 정기 약물 복용 중": [
+        "emergency::뇌전증(발작) 이력(피로 시 소발작 주의)",
+        "school_collab::보건교사와 투약·응급 절차 사전 공유",
+        "family_collab::아침 수면·복약 여부 등교 시 확인",
+    ],
+    "emergency::뇌전증(발작) 이력(피로 시 소발작 주의)": [
+        "medication::뇌전증 관련 정기 약물 복용 중",
+        "emergency::발작 시 옆으로 눕히고 시간 측정",
+        "emergency::발작 ○분 이상 지속 시 119 신고",
+        "emergency::발작 후 보건실 휴식·보호자 알림",
+        "school_collab::보건교사와 투약·응급 절차 사전 공유",
+    ],
+    "medical_support::경관식(위루관) 보건교사 지원": [
+        "medical_support::의료적 지원(경관식·도뇨·흡인 등 협의)",
+        "school_collab::보건교사와 투약·응급 절차 사전 공유",
+        "school_collab::대체 교사 투입 시 핵심 유의점 우선 안내",
+    ],
+    "medical_support::청결간헐도뇨(CIC) 지원 필요": [
+        "medical_support::의료적 지원(경관식·도뇨·흡인 등 협의)",
+        "school_collab::보건교사와 투약·응급 절차 사전 공유",
+    ],
+    "medical_support::가래 흡인(석션) 보건교사 연계": [
+        "medical_support::의료적 지원(경관식·도뇨·흡인 등 협의)",
+        "medical_support::산소포화도·호흡 상태 수시 관찰",
+        "school_collab::보건교사와 투약·응급 절차 사전 공유",
+    ],
+    "allergy_sensory::식품·접촉 알레르기 주의(섭취·접촉 차단)": [
+        "emergency::알레르기 이상 반응 시 보건교사 즉시 알림",
+        "school_collab::보건교사와 투약·응급 절차 사전 공유",
+    ],
+    "allergy_sensory::감각 민감(큰 소리·벨소리·소음)": [
+        "meal::급식실 소음 힘듦(선식사·분리 배려)",
+        "calming::시끄럽고 혼잡한 장소 사전 배려",
+        "calming::전조 시 자극 적은 조용한 공간 휴식",
+    ],
+
+    // ── 기타 유의사항 기반 추천 ──
+    "safety_behavior::이탈·배회 유의(출입문 관리·이동 동행)": [
+        "safety_behavior::상세 내용은 행동중재계획(BIP)·인수인계서 참고",
+        "mobility_commute::교외·복도 이동 시 밀착 동행 필요",
+        "school_collab::대체 교사 투입 시 핵심 유의점 우선 안내",
+    ],
+    "safety_behavior::이식 유의(먹을 수 없는 작은 물건 정리)": [
+        "safety_behavior::상세 내용은 행동중재계획(BIP)·인수인계서 참고",
+        "safety_behavior::위험 인식 낮아 안전 요소 수시 확인",
+    ],
+    "safety_behavior::자해 유의(전조 살핌·안전 확보·BIP 대응)": [
+        "safety_behavior::상세 내용은 행동중재계획(BIP)·인수인계서 참고",
+        "calming::전조 신호(표정·소리·움직임) 먼저 살핌",
+        "safety_behavior::위기 시 즉각 지원 인력·관리자 도움 요청",
+        "school_collab::행동중재지원팀(PBST) 협의 결과 반영",
+    ],
+    "safety_behavior::타해 유의(또래 안전거리·흥분 시 분리)": [
+        "safety_behavior::상세 내용은 행동중재계획(BIP)·인수인계서 참고",
+        "calming::전조 신호(표정·소리·움직임) 먼저 살핌",
+        "calming::전조 시 자극 적은 조용한 공간 휴식",
+        "safety_behavior::위기 시 즉각 지원 인력·관리자 도움 요청",
+        "school_collab::행동 지원 시 보조 인력과 역할 분담",
+    ],
+};
+
+export type OptionRelation = "conflicting" | "recommended" | "normal";
+
+export function getOptionRelation(
+    domKey: string,
+    opt: string,
+    pickedInDomain: string[],
+    allPickedIds: Set<ItemId>,
+    isSameDomainConflicting: (domKey: string, opt: string, picked: string[]) => boolean,
+): OptionRelation {
+    const id = itemKey(domKey, opt);
+    if (allPickedIds.has(id)) return "normal";
+
+    // 1) 같은 영역 상반(미확인 포함) 우선 판정
+    if (isSameDomainConflicting(domKey, opt, pickedInDomain)) return "conflicting";
+
+    // 2) 전 영역 교차 상반 판정
+    const crossConflict = CROSS_EXCLUSION_PAIRS.some(
+        ([a, b]) => (a === id && allPickedIds.has(b)) || (b === id && allPickedIds.has(a)),
+    );
+    if (crossConflict) return "conflicting";
+
+    // 3) 전 영역 교차 추천 판정 (미확인 제외)
+    if (opt !== "미확인") {
+        for (const pickedId of allPickedIds) {
+            const recs = RECOMMEND_RULES[pickedId];
+            if (recs && recs.includes(id)) return "recommended";
+        }
+    }
+
+    return "normal";
+}

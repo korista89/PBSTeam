@@ -5,6 +5,9 @@ import { LEARNING_SENTENCE_BANK } from "./profileBankLearning";
 import { LIFE_SENTENCE_BANK } from "./profileBankLife";
 import { HEALTH_SENTENCE_BANK } from "./profileBankHealth";
 import { GUIDE_SENTENCE_BANK } from "./profileBankGuide";
+import { getOptionRelation as _getOptionRelation, itemKey } from "./profileBankRelations";
+export { itemKey };
+export type { OptionRelation } from "./profileBankRelations";
 
 export type BankGroup = { group: string; items: string[] };
 export type SentenceVariants = [string, string, string];
@@ -158,4 +161,8 @@ export function isOptionConflicting(domKey: string, opt: string, picked: string[
     if (opt === "미확인" && picked.length > 0) return true;
     const pairs = MUTUAL_EXCLUSION_PAIRS[domKey] || [];
     return pairs.some(([a, b]) => (a === opt && picked.includes(b)) || (b === opt && picked.includes(a)));
+}
+
+export function getOptionRelation(domKey: string, opt: string, pickedInDomain: string[], allPickedIds: Set<string>) {
+    return _getOptionRelation(domKey, opt, pickedInDomain, allPickedIds, isOptionConflicting);
 }

@@ -9,7 +9,7 @@ import MeetingNotesSection from "./MeetingNotes";
 import { Bip, StudentHead, SentencePicker, BankArea, parseJson, splitNumbered, today, kDate, Inp, Area, Sel, DateRange, SectionSheet, sheetBox, HandoverCharts, HandoverChartData, TierMonth, planInfo, outcomeOf, planFidelity } from "./shared";
 import {
     PROFILE_BANK, PROFILE_FLAGS, PROFILE_FLAG_SENTENCES,
-    CHECKLIST_DOMAINS, CHECKLIST_SENTENCE_BANK, isOptionConflicting,
+    CHECKLIST_DOMAINS, CHECKLIST_SENTENCE_BANK, getOptionRelation, itemKey,
     BankGroup, ChecklistDomain,
 } from "./profileBank";
 import { DOC_BANK } from "./docBank";
@@ -591,9 +591,9 @@ const cleanJoin = (base: string, add: string) => [base.trimEnd(), add].filter(Bo
 const cleanRemove = (base: string, target: string) =>
     base.replace(target, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
 
-// 학생정보 예시 문장 고르기: 경은학교 표준 기능 특성 체크리스트(8영역) + 세부 예시 문장을 <details> 안에서 함께 제공
-function ProfileSentencePicker({ value, onChange, groups, domains }: {
-    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[];
+// 학생정보 예시 문장 고르기: 경은학교 학생 이해 체크리스트(전 영역 교차 상반·추천 지원)
+function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds }: {
+    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[]; allPickedIds: Set<string>;
 }) {
     const [styleIdx, setStyleIdx] = useState<Record<string, number>>({});
     const text = value || "";
@@ -695,23 +695,49 @@ function ProfileSentencePicker({ value, onChange, groups, domains }: {
                                         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                                             {dom.options.map(opt => {
                                                 const active = picked.includes(opt);
-                                                const conflicting = isOptionConflicting(dom.key, opt, picked);
+                                                const rel = active ? "normal" : getOptionRelation(dom.key, opt, picked, allPickedIds);
+                                                const conflicting = rel === "conflicting";
+                                                const recommended = rel === "recommended";
                                                 return (
                                                     <button
                                                         key={opt}
                                                         type="button"
                                                         disabled={conflicting}
-                                                        title={conflicting ? "선택한 항목과 상반되어 함께 선택할 수 없습니다." : undefined}
+                                                        title={
+                                                            conflicting
+                                                                ? "선택한 특성과 동시에 해당하기 어려워 선택할 수 없습니다."
+                                                                : recommended
+                                                                    ? "선택한 특성과 함께 고려하면 좋은 추천 항목입니다."
+                                                                    : undefined
+                                                        }
                                                         onClick={() => toggleOption(dom.key, opt, domIdx)}
                                                         style={{
                                                             padding: "2px 7px",
                                                             borderRadius: 999,
                                                             fontSize: "7.5pt",
-                                                            fontWeight: active ? 700 : 500,
-                                                            border: active ? "1px solid #2563eb" : "1px solid #cbd5e1",
-                                                            background: active ? "#2563eb" : "#fff",
-                                                            color: active ? "#fff" : "#334155",
-                                                            opacity: conflicting ? 0.35 : 1,
+                                                            fontWeight: active || recommended ? 700 : 500,
+                                                            border: active
+                                                                ? "1px solid #1d4ed8"
+                                                                : conflicting
+                                                                    ? "1px solid #fca5a5"
+                                                                    : recommended
+                                                                        ? "1px solid #60a5fa"
+                                                                        : "1px solid #cbd5e1",
+                                                            background: active
+                                                                ? "#1d4ed8"
+                                                                : conflicting
+                                                                    ? "#fef2f2"
+                                                                    : recommended
+                                                                        ? "#eff6ff"
+                                                                        : "#fff",
+                                                            color: active
+                                                                ? "#fff"
+                                                                : conflicting
+                                                                    ? "#dc2626"
+                                                                    : recommended
+                                                                        ? "#1d4ed8"
+                                                                        : "#334155",
+                                                            opacity: conflicting ? 0.72 : 1,
                                                             cursor: conflicting ? "not-allowed" : "pointer",
                                                         }}
                                                     >
@@ -724,8 +750,10 @@ function ProfileSentencePicker({ value, onChange, groups, domains }: {
                                 );
                             })}
                         </div>
-                        <div style={{ fontSize: "7.5pt", color: "#64748b", marginTop: 6 }}>
-                            버튼을 누르면 특성 문장이 위 입력칸에 바로 들어가며 직접 수정할 수 있습니다. 상반되는 항목은 자동으로 흐리게 표시됩니다.
+                        <div style={{ fontSize: "7.5pt", color: "#64748b", marginTop: 6, display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "center" }}>
+                            <span>버튼을 누르면 특성 문장이 위 입력칸에 바로 들어가며 직접 수정할 수 있습니다.</span>
+                            <span style={{ color: "#1d4ed8", fontWeight: 700 }}>■ 푸른색: 연관 추천</span>
+                            <span style={{ color: "#dc2626", fontWeight: 700 }}>■ 붉은색: 상반 항목(선택 불가)</span>
                         </div>
                     </div>
                 )}
@@ -792,6 +820,25 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
     const printMeta: [string, string][] = [["작성일", kDate(dateVal)]];
     const pbs = pbsSupportText(tier, bip);
     const flagLine = flags.length ? `꼭 알아 둘 점: ${flags.map(x => `■ ${x}`).join("  ")}` : "";
+    // 4개 칸 전체의 선택된 체크리스트 항목 ID 집합(영역·칸 교차 상반/추천 판정용)
+    const allPickedIds = useMemo(() => {
+        const s = new Set<string>();
+        const sectionText: Record<string, string> = {
+            learning: val("learning"),
+            life: val("life"),
+            health: val("health"),
+            guide: val("guide"),
+        };
+        CHECKLIST_DOMAINS.forEach(dom => {
+            const t = sectionText[dom.section] || "";
+            if (!t) return;
+            dom.options.forEach(opt => {
+                const variants = CHECKLIST_SENTENCE_BANK[dom.key]?.[opt] || [];
+                if (variants.some(v => t.includes(v))) s.add(itemKey(dom.key, opt));
+            });
+        });
+        return s;
+    }, [cur.learning, cur.comm, cur.life, cur.health, cur.guide]);
     const sections: [string, React.ReactNode][] = [
         ["경은PBS 지원 단계", <div key="pbs" style={{ whiteSpace: "pre-wrap" }}>{pbs}<div className="no-print" style={{ fontSize: "8pt", color: "#94a3b8" }}>자동 기입(이번 달 Tier 현황·행동중재계획)</div></div>],
         ...PROFILE_ROWS.map(([t, f, ph]): [string, React.ReactNode] => [t, <div key={f}>
@@ -801,6 +848,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                 onChange={v => setVal(f, v)}
                 groups={PROFILE_GROUPS[f] || []}
                 domains={CHECKLIST_DOMAINS.filter(d => d.section === f)}
+                allPickedIds={allPickedIds}
             />
         </div>]),
     ];
