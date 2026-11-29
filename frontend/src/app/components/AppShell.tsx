@@ -20,6 +20,7 @@ interface NavItem {
     label: string;
     key: string;
     icon: string;
+    external?: boolean;
 }
 
 interface NavGroup {
@@ -88,8 +89,10 @@ export default function AppShell({
     ];
     const navGroups: NavGroup[] = isAfterschool() ? afterschoolNav : [
         {
-            groupTitle: "학생 이해",
+            groupTitle: "작성 도우미",
             items: [
+                { href: "https://ges-cu.vercel.app/", label: "교과 평가 작성 도우미", key: "ext-cu", icon: "📝", external: true },
+                { href: "https://ges-iep.vercel.app/", label: "11-2월/2학기 IEP 평가 작성 도우미", key: "ext-iep", icon: "📋", external: true },
                 { href: "/student-info", label: "학생정보 및 이해자료 작성 도우미", key: "student-info", icon: "📇" }
             ]
         },
@@ -190,25 +193,42 @@ export default function AppShell({
                             <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                                 {group.items.map((item) => {
                                     const isActive = currentPage === item.key;
+                                    const linkStyle: React.CSSProperties = {
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: "10px",
+                                        padding: "8px 12px",
+                                        borderRadius: "8px",
+                                        fontSize: "0.85rem",
+                                        fontWeight: isActive ? 700 : 500,
+                                        color: isActive ? "#ffffff" : "#94a3b8",
+                                        backgroundColor: isActive ? "var(--bg-sidebar-active)" : "transparent",
+                                        borderLeft: isActive ? "3px solid #3b82f6" : "3px solid transparent",
+                                        transition: "all 0.15s ease"
+                                    };
+                                    if (item.external) {
+                                        return (
+                                            <a
+                                                key={item.key}
+                                                href={item.href}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="sidebar-link"
+                                                onClick={() => setMobileMenuOpen(false)}
+                                                style={linkStyle}
+                                            >
+                                                <span style={{ fontSize: "1.05rem", width: "20px", textAlign: "center" }}>{item.icon}</span>
+                                                <span className="sidebar-link-text">{item.label}</span>
+                                            </a>
+                                        );
+                                    }
                                     return (
                                         <Link
                                             key={item.key}
                                             href={item.href}
                                             className={`sidebar-link ${isActive ? "active" : ""}`}
                                             onClick={() => setMobileMenuOpen(false)}
-                                            style={{
-                                                display: "flex",
-                                                alignItems: "center",
-                                                gap: "10px",
-                                                padding: "8px 12px",
-                                                borderRadius: "8px",
-                                                fontSize: "0.85rem",
-                                                fontWeight: isActive ? 700 : 500,
-                                                color: isActive ? "#ffffff" : "#94a3b8",
-                                                backgroundColor: isActive ? "var(--bg-sidebar-active)" : "transparent",
-                                                borderLeft: isActive ? "3px solid #3b82f6" : "3px solid transparent",
-                                                transition: "all 0.15s ease"
-                                            }}
+                                            style={linkStyle}
                                         >
                                             <span style={{ fontSize: "1.05rem", width: "20px", textAlign: "center" }}>{item.icon}</span>
                                             <span className="sidebar-link-text">{item.label}</span>
