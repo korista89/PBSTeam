@@ -662,7 +662,7 @@ function ProfileSentencePicker({ value, onChange, groups, domains }: {
                     <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: 10 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
                             <div style={{ fontWeight: 800, color: "#1e293b", fontSize: "8.5pt" }}>
-                                경은학교 기능 특성 체크리스트 ({activeDomains}/{domains.length}개 영역 선택됨)
+                                경은학교 학생 이해 체크리스트 ({activeDomains}/{domains.length}개 영역 선택됨)
                             </div>
                             <button
                                 type="button"
@@ -791,20 +791,10 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
     const metaEdit: [string, React.ReactNode][] = [["작성일", <Inp key="dt" type="date" value={dateVal} onChange={v => set({ date: v })} />]];
     const printMeta: [string, string][] = [["작성일", kDate(dateVal)]];
     const pbs = pbsSupportText(tier, bip);
-    const flagBox = <div className="no-print" style={{ display: "flex", flexWrap: "wrap", gap: "3px 6px", fontSize: "8.5pt", marginBottom: 4 }}>
-        <b style={{ color: "#b91c1c" }}>꼭 알아 둘 점</b>
-        {PROFILE_FLAGS.map(x => {
-            const on = flags.includes(x);
-            return <label key={x} style={{ display: "inline-flex", gap: 3, alignItems: "center", cursor: "pointer", padding: "1px 6px", borderRadius: 10, border: `1px solid ${on ? "#dc2626" : "#cbd5e1"}`, background: on ? "#fef2f2" : "#fff", color: on ? "#b91c1c" : "#475569", fontWeight: on ? 700 : 400 }}>
-                <input type="checkbox" checked={on} onChange={() => toggleFlag(x)} style={{ margin: 0 }} />{x}
-            </label>;
-        })}
-    </div>;
     const flagLine = flags.length ? `꼭 알아 둘 점: ${flags.map(x => `■ ${x}`).join("  ")}` : "";
     const sections: [string, React.ReactNode][] = [
         ["경은PBS 지원 단계", <div key="pbs" style={{ whiteSpace: "pre-wrap" }}>{pbs}<div className="no-print" style={{ fontSize: "8pt", color: "#94a3b8" }}>자동 기입(이번 달 Tier 현황·행동중재계획)</div></div>],
         ...PROFILE_ROWS.map(([t, f, ph]): [string, React.ReactNode] => [t, <div key={f}>
-            {f === "guide" && flagBox}
             <Area value={val(f)} onChange={v => setVal(f, v)} placeholder={ph} rows={3} />
             <ProfileSentencePicker
                 value={val(f)}
@@ -828,7 +818,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                     <button className="btn btn-primary" onClick={() => save({ ...bip, ProgressReport: JSON.stringify({ ...parseJson<any>(bip.ProgressReport, {}), profile: { ...cur, learning: val("learning"), comm: "", date: dateVal, author } }) })}>💾 저장</button>
                 </div>
                 <div style={{ fontSize: "0.75rem", color: "#64748b", marginTop: 6 }}>
-                    <b>제출 의무가 없는 작성 도우미</b>입니다. 학교 양식을 쓸 때 예시 문장을 골라 초안을 만들고, 미리보기에서 한글(HWPX)로 저장해 쓰면 됩니다. 이 내용은 AI 분석에 쓰이지 않습니다. <b>경은PBS 지원 단계</b>는 이번 달 Tier 현황과 행동중재계획에서 자동으로 들어갑니다. 학습면·생활면·건강면·기타 유의사항은 <b>예시 문장 고르기</b>를 눌러 맞는 문장을 체크하면 칸에 들어가고, 칸에서 학생에 맞게 고치면 됩니다(○○은 채울 자리). 기타 유의사항 위 <b>꼭 알아 둘 점</b>은 대체 교사·실무사가 첫날 봐야 할 항목이니 해당하는 것을 모두 체크하세요. 칸마다 2~4줄이면 A4 1쪽이 됩니다. 인적사항(주민번호·주소·연락처)은 적지 않습니다.
+                    <b>제출 의무가 없는 작성 도우미</b>입니다. 학교 양식을 쓸 때 <b>예시 문장 고르기(경은학교 학생 이해 체크리스트)</b>에서 맞는 항목을 눌러 초안을 만들고, 미리보기에서 한글(HWPX)로 저장해 쓰면 됩니다. 이 내용은 AI 분석에 쓰이지 않습니다. <b>경은PBS 지원 단계</b>는 이번 달 Tier 현황과 행동중재계획에서 자동으로 들어갑니다. 칸마다 2~4줄이면 A4 1쪽이 됩니다(○○은 채울 자리). 인적사항(주민번호·주소·연락처)은 적지 않습니다.
                 </div>
             </div>
             {cur.source && <div style={{ fontSize: "0.78rem", color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, padding: "6px 10px" }}>
