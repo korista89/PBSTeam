@@ -2,9 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import axios from "axios";
 import { useAuth } from "./AuthProvider";
 import SheetStatusBanner from "./SheetStatusBanner";
 import { loadInitialDateRange, persistDateRange } from "../utils";
+import { API_BASE_URL } from "../lib/api";
 
 interface AppShellProps {
     currentPage: string;
@@ -21,6 +23,7 @@ interface NavItem {
     key: string;
     icon: string;
     external?: boolean;
+    ssoTarget?: "ges-cu" | "ges-iep";
 }
 
 interface NavGroup {
@@ -92,8 +95,8 @@ export default function AppShell({
             groupTitle: "작성 도우미",
             items: [
                 { href: "/student-info", label: "학생정보 및 이해자료 작성 도우미", key: "student-info", icon: "📇" },
-                { href: "https://ges-cu.vercel.app/", label: "교과 평가 작성 도우미", key: "ext-cu", icon: "📝", external: true },
-                { href: "https://ges-iep.vercel.app/", label: "11-2월/2학기 IEP 평가 작성 도우미", key: "ext-iep", icon: "📋", external: true }
+                { href: "https://ges-cu.vercel.app/", label: "교과 평가 작성 도우미", key: "ext-cu", icon: "📝", external: true, ssoTarget: "ges-cu" },
+                { href: "https://ges-iep.vercel.app/", label: "11-2월/2학기 IEP 평가 작성 도우미", key: "ext-iep", icon: "📋", external: true, ssoTarget: "ges-iep" }
             ]
         },
         {
@@ -207,6 +210,33 @@ export default function AppShell({
                                         transition: "all 0.15s ease"
                                     };
                                     if (item.external) {
+                                        const handleExternalClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+                                            setMobileMenuOpen(false);
+                                            if (!item.ssoTarget) return;
+                                            e.preventDefault();
+                                            const popup = window.open("", "_blank");
+                                            if (popup) popup.opener = null;
+                                            let targetUrl = item.href;
+                                            try {
+                                                const res = await axios.post(
+                                                    `${API_BASE_URL}/api/v1/auth/sso-token`,
+                                                    { target: item.ssoTarget },
+                                                    { withCredentials: true }
+                                                );
+                                                const token = res.data?.token;
+                                                if (token) {
+                                                    const base = item.href.split("#")[0];
+                                                    targetUrl = `${base}#sso=${encodeURIComponent(token)}`;
+                                                }
+                                            } catch {
+                                                // SSO 토큰 발급 실패 시 일반 링크로 폴백
+                                            }
+                                            if (popup) {
+                                                popup.location.href = targetUrl;
+                                            } else {
+                                                window.location.href = targetUrl;
+                                            }
+                                        };
                                         return (
                                             <a
                                                 key={item.key}
@@ -214,7 +244,7 @@ export default function AppShell({
                                                 target="_blank"
                                                 rel="noopener noreferrer"
                                                 className="sidebar-link"
-                                                onClick={() => setMobileMenuOpen(false)}
+                                                onClick={handleExternalClick}
                                                 style={linkStyle}
                                             >
                                                 <span style={{ fontSize: "1.05rem", width: "20px", textAlign: "center" }}>{item.icon}</span>

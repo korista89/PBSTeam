@@ -141,3 +141,32 @@ def delete_session_cookie(response: Response) -> None:
         httponly=True,
         samesite="lax"
     )
+
+
+ALLOWED_SSO_TARGETS = {"ges-cu", "ges-iep"}
+
+
+def create_sso_token(user_id: str, target: str) -> str:
+    """Creates a short-lived signed JWT SSO token for cross-app handoff."""
+    secret = (settings.SSO_SECRET or "").strip()
+    if not secret:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="SSO service is not configured: SSO_SECRET is missing."
+        )
+    if target not in ALLOWED_SSO_TARGETS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported SSO target."
+        )
+    now = datetime.now(timezone.utc)
+    ttl = max(30, min(int(settings.SSO_TOKEN_TTL_SECONDS), 300))
+    payload = {
+        "sub": user_id,
+        "iss": "gespbs",
+        "aud": target,
+        "purpose": "sso",
+        "iat": now,
+        "exp": now + timedelta(seconds=ttl),
+    }
+    return jwt.encode(payload, secret, algorithm="HS256")

@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from app.services.sheets import get_user_by_id, UserStoreUnavailable, update_user_password, update_user_password_cas, get_all_users
 from app.core.security import (
     verify_password_compat, create_access_token, set_session_cookie,
-    delete_session_cookie
+    delete_session_cookie, create_sso_token
 )
 from app.api.deps import require_authenticated_user
 from app.core import login_throttle
@@ -175,6 +175,29 @@ def logout(response: Response):
     """Clears the session cookie."""
     delete_session_cookie(response)
     return {"message": "Logged out successfully"}
+
+
+class SsoTokenRequest(BaseModel):
+    target: str
+
+
+@router.post("/sso-token")
+def issue_sso_token(
+    req: SsoTokenRequest,
+    http: Request,
+    current_user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Issues a short-lived signed SSO token for linked helper apps (ges-cu, ges-iep)."""
+    user_id = str(current_user.get("sub") or current_user.get("id") or "").strip()
+    if not user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session user.")
+    target = req.target.strip()
+    token = create_sso_token(user_id=user_id, target=target)
+    _log("SSO_ISSUE", user_id, str(current_user.get("role", "")), http, reason=target, path="/api/v1/auth/sso-token")
+    return {
+        "token": token,
+        "expires_in": max(30, min(int(settings.SSO_TOKEN_TTL_SECONDS), 300)),
+    }
 
 from app.api.deps import require_authenticated_user, require_admin, require_account_admin
 from app.core.config import settings
