@@ -95,7 +95,7 @@ export default function AppShell({
             groupTitle: "작성 도우미",
             items: [
                 { href: "/student-info", label: "학생정보 및 이해자료 작성 도우미", key: "student-info", icon: "📇" },
-                { href: "https://ges-cu.vercel.app/", label: "교과 평가 작성 도우미", key: "ext-cu", icon: "📝", external: true, ssoTarget: "ges-cu" },
+                { href: "https://ges-cu.vercel.app/foundation", label: "교과 평가 작성 도우미", key: "ext-cu", icon: "📝", external: true, ssoTarget: "ges-cu" },
                 { href: "https://ges-iep.vercel.app/", label: "11-2월/2학기 IEP 평가 작성 도우미", key: "ext-iep", icon: "📋", external: true, ssoTarget: "ges-iep" }
             ]
         },
