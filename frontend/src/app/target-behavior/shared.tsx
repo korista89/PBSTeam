@@ -132,8 +132,8 @@ export function Area({ value, onChange, placeholder, rows = 3 }: { value: string
 }
 // 예시 문장 고르기(작성 도우미): 체크하면 칸 끝에 붙고, 끄면 그 문장을 뺀다. 학생정보는 문단(sep " "), 다른 문서는 줄(sep "\n").
 // isOn·onToggle을 주면 글 칸이 아닌 곳(위기행동 보고서 경위의 줄 목록 등)에도 같은 모양으로 쓴다.
-export function SentencePicker({ value, onChange, groups, sep = " ", prefix = "", isOn, onToggle }: {
-    value: string; onChange: (v: string) => void; groups: BankGroup[]; sep?: string; prefix?: string; isOn?: (t: string) => boolean; onToggle?: (t: string) => void;
+export function SentencePicker({ value, onChange, groups, sep = " ", prefix = "", isOn, onToggle, label = "＋ 예시 문장 고르기" }: {
+    value: string; onChange: (v: string) => void; groups: BankGroup[]; sep?: string; prefix?: string; isOn?: (t: string) => boolean; onToggle?: (t: string) => void; label?: string;
 }) {
     value = value || "";
     const has = isOn || ((t: string) => value.includes(t));
@@ -143,7 +143,7 @@ export function SentencePicker({ value, onChange, groups, sep = " ", prefix = ""
     const n = groups.reduce((k, g) => k + g.items.filter(has).length, 0);
     return (
         <details className="no-print" style={{ marginTop: 4, fontSize: "8.5pt" }}>
-            <summary style={{ cursor: "pointer", color: "#4338ca", fontWeight: 700 }}>＋ 예시 문장 고르기{n ? ` (${n}개 넣음)` : ""}</summary>
+            <summary style={{ cursor: "pointer", color: "#4338ca", fontWeight: 700 }}>{label}{n ? ` (${n}개 넣음)` : ""}</summary>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: "4px 14px", padding: "6px 2px" }}>
                 {groups.map(g => (
                     <div key={g.group}>

@@ -270,6 +270,7 @@ def ai_fba_report(
 class AIDocumentDraftRequest(BaseModel):
     kind: Literal["medical", "support", "progress", "handover"]
     context: str = ""
+    include_handover_examples: bool = False
     start_date: Optional[str] = None
     end_date: Optional[str] = None
 
@@ -284,7 +285,7 @@ def ai_document_draft(
     check_student_scope(student_code, current_user)
     ensure_analyzable(student_code)  # 2027 모드: 보호자 미동의·철회 학생은 개별 분석 제외
     from app.services.sheets import fetch_all_records, fetch_student_status, normalize_date_string
-    from app.services.ai_insight import generate_document_draft
+    from app.services.ai_insight import generate_document_bundle
 
     raw_logs = _filter_student_logs(fetch_all_records(), student_code, _resolve_beable_code(student_code))
     if req.start_date and req.end_date:
@@ -299,7 +300,10 @@ def ai_document_draft(
     context = "\n".join(x for x in (_attendance(student_code, raw_logs, req.start_date, req.end_date), req.context) if x)
     if req.kind == "handover":
         context = _handover_extra_context(student_code) + "\n" + context
-    return {"analysis": generate_document_draft(req.kind, student_info, evidence, context, len(norm_logs)), **gate}
+    draft, examples = generate_document_bundle(
+        req.kind, student_info, evidence, context, len(norm_logs), req.include_handover_examples
+    )
+    return {"analysis": draft, **gate, **({"examples": examples} if req.kind == "handover" and req.include_handover_examples else {})}
 
 
 

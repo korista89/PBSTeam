@@ -411,6 +411,10 @@ const tierText = (t: TierMonth[]) => t.length ? t.map(x => `${x.month}월 ${x.le
 
 // ⑧ 탭과 Tier 현황 '인수인계 자료 일괄 생성'이 함께 쓴다.
 export async function requestHandoverDraft(code: string, bip: Bip, logs: Log[], behaviors: any[]): Promise<string> {
+    return (await requestHandover(code, bip, logs, behaviors, false)).analysis || "";
+}
+
+async function requestHandover(code: string, bip: Bip, logs: Log[], behaviors: any[], includeExamples: boolean) {
     const pr = parseJson<any>(bip.ProgressReport, {});
     const fba = parseJson<any>(bip.FBAReport, {}).sections || {};
     const obj = (label: string, o: any) => o && Object.values(o).some(Boolean) ? [label, ...Object.entries(o).map(([k, v]) => v ? `${k}: ${v}` : "")] : [];
@@ -429,8 +433,9 @@ export async function requestHandoverDraft(code: string, bip: Bip, logs: Log[], 
         ...obj("[의료협력 의뢰서]", pr.medical), ...obj("[추가 지원 신청서]", pr.support),
     ].filter(Boolean).join("\n");
     const r = await axios.post(`${API_BASE_URL}/api/v1/bip/students/${encodeURIComponent(code)}/ai-document-draft`,
-        { kind: "handover", context: ctx, start_date: schoolYearStart(), end_date: today() }, { timeout: 240000 });
-    return r.data.analysis || "";
+        { kind: "handover", context: ctx, start_date: schoolYearStart(), end_date: today(), include_handover_examples: includeExamples },
+        { timeout: 240000 });
+    return r.data as { analysis?: string; examples?: string };
 }
 // AI 결과를 handover 칸으로 나눈다. 못 나누면 null.
 // 근거 없는 채움('데이터 없음(확인 필요)' 등)은 문장·괄호 단위로 빼고, 남는 게 없으면 칸을 비워 둔다. 부정확한 내용보다 빈 칸이 낫다.
@@ -463,6 +468,7 @@ export function HandoverStep({ head, bip, setBip, save, logs, behaviors }: {
     const cur = useMemo(() => upgradeHandover(store.cur), [store.cur]);
     const set = (patch: Record<string, string>) => store.set({ ...cur, ...patch });
     const [ai, setAi] = useState({ loading: false, text: "" });
+    const [examples, setExamples] = useState<Record<string, string[]> | null>(null);
     const start = schoolYearStart();
     const [tiers, setTiers] = useState<TierMonth[]>([]);
     useEffect(() => { let alive = true; setTiers([]); fetchTierMonths(head.code).then(t => { if (alive) setTiers(t); }); return () => { alive = false; }; }, [head.code]);
@@ -504,7 +510,20 @@ export function HandoverStep({ head, bip, setBip, save, logs, behaviors }: {
         const health = [pf.flags && `꼭 알아 둘 점: ${pf.flags}`, sentences].filter(Boolean).join("\n");
         if (health) set(mergeInto(cur, { health }, "empty"));
         setAi({ loading: true, text: "" });
-        try { setAi({ loading: false, text: await requestHandoverDraft(head.code, bip, logs, behaviors) }); }
+        setExamples(null);
+        try {
+            const result = await requestHandover(head.code, bip, logs, behaviors, true);
+            setAi({ loading: false, text: result.analysis || "" });
+            const sections = splitNumbered(result.examples || "", AI_TITLES);
+            setExamples(Object.fromEntries(HANDOVER_ROWS.map(([title, field]) => {
+                const lines = (sections[title] || "").split("\n")
+                    .filter(line => /^\s*[-•]\s+/.test(line))
+                    .map(line => line.replace(/^\s*[-•]\s+/, "").trim())
+                    .filter(line => line && !FILLER.test(line) && /[가-힣A-Za-z0-9]/.test(line));
+                const unique = new Map(lines.map(line => [line.replace(/[\s.,!?·]/g, ""), line]));
+                return [field, [...unique.values()].slice(0, 12)];
+            })));
+        }
         catch (e) { setAi({ loading: false, text: "⚠️ " + err(e) }); }
     };
     const apply = (mode: ApplyMode) => {
@@ -539,7 +558,7 @@ export function HandoverStep({ head, bip, setBip, save, logs, behaviors }: {
                     </div>
                 )}
                 <div style={{ fontSize: "0.75rem", color: "#64748b", marginTop: 6 }}>
-                    A4 1쪽, 칸 10개입니다. 표적행동·기능·예방·교수·강화·위기대응은 행동중재계획(BIP)을 함께 넘기므로 여기 다시 적지 않습니다. AI 초안을 받은 뒤 &lsquo;확인 필요&rsquo;만 고치면 됩니다.
+                    A4 1쪽, 칸 10개입니다. 표적행동·기능·예방·교수·강화·위기대응은 행동중재계획(BIP)을 함께 넘기므로 여기 다시 적지 않습니다. 초안과 예시 문장을 검토하고 필요한 내용을 고른 뒤 저장하세요.
                 </div>
                 {cur.ai && (
                     <div style={{ marginTop: 8, padding: "8px 12px", borderRadius: 8, background: "#fffbeb", border: "1px solid #fde68a", fontSize: "0.8rem", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -548,6 +567,36 @@ export function HandoverStep({ head, bip, setBip, save, logs, behaviors }: {
                     </div>
                 )}
                 <AIBox text={ai.text} loading={ai.loading} onApply={apply} canReplace />
+                {examples && (
+                    <section className="no-print" style={{ marginTop: 12 }}>
+                        <strong>학생 기록에 근거한 예시 문장</strong>
+                        <p style={{ margin: "4px 0", fontSize: "0.8rem" }}>
+                            체크하면 해당 칸 끝에 추가됩니다. 반영한 문장은 아래 작성 칸에서 수정하세요.
+                            기록이 부족한 항목은 후보가 10개 미만일 수 있습니다.
+                        </p>
+                        {HANDOVER_ROWS.map(([title, field]) => (
+                            <div key={field}>
+                                {examples[field].length ? (
+                                    <SentencePicker value={cur[field] || ""} onChange={value => set({ [field]: value })}
+                                        groups={[{ group: title, items: examples[field] }]}
+                                        isOn={sentence => (cur[field] || "").split("\n").some(line => line.trim() === "- " + sentence)}
+                                        onToggle={sentence => {
+                                            const entry = "- " + sentence;
+                                            const value = cur[field] || "";
+                                            const lines = value.split("\n");
+                                            const next = lines.some(line => line.trim() === entry)
+                                                ? lines.filter(line => line.trim() !== entry).join("\n")
+                                                : [value.trimEnd(), entry].filter(Boolean).join("\n");
+                                            set({ [field]: next });
+                                        }}
+                                        label={`${title} (${examples[field].length}개)`} />
+                                ) : (
+                                    <p style={{ margin: "4px 0", fontSize: "0.8rem" }}>{title} · 제시할 후보 없음</p>
+                                )}
+                            </div>
+                        ))}
+                    </section>
+                )}
             </div>
             <div style={{ fontSize: "0.8rem", fontWeight: 700, display: "flex", gap: 16, flexWrap: "wrap" }}>
                 {warn(total, PAGE_LIMIT, "본문")}

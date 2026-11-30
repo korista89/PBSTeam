@@ -408,7 +408,7 @@ def _call_gemini(system_prompt: str, user_prompt: str, max_tokens: int = 4096) -
                     "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
                     "generationConfig": {
                         "temperature": 0.6,
-                        "maxOutputTokens": 8192,
+                        "maxOutputTokens": max(8192, max_tokens),
                         "thinkingConfig": {"thinkingBudget": 0}
                     }
                 },
@@ -418,7 +418,7 @@ def _call_gemini(system_prompt: str, user_prompt: str, max_tokens: int = 4096) -
                     "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
                     "generationConfig": {
                         "temperature": 0.6,
-                        "maxOutputTokens": 8192
+                        "maxOutputTokens": max(8192, max_tokens)
                     }
                 }
             ]
@@ -427,7 +427,7 @@ def _call_gemini(system_prompt: str, user_prompt: str, max_tokens: int = 4096) -
                 if _remaining_seconds(deadline) < 2:
                     break
                 try:
-                    request_timeout = _bounded_request_timeout(deadline, 55)
+                    request_timeout = _bounded_request_timeout(deadline, 85 if max_tokens > 8192 else 55)
                     if request_timeout is None:
                         break
                     resp = requests.post(g_url, json=req_body, timeout=request_timeout)
@@ -1492,10 +1492,18 @@ DOCUMENT_SPECS = {
 
 
 def generate_document_draft(kind: str, student_info: dict, evidence_summary: dict, context: str = "", sample_size: int = 0) -> str:
+    draft, _ = generate_document_bundle(kind, student_info, evidence_summary, context, sample_size)
+    return draft
+
+
+def generate_document_bundle(
+    kind: str, student_info: dict, evidence_summary: dict, context: str = "",
+    sample_size: int = 0, include_handover_examples: bool = False,
+) -> tuple[str, str]:
     """의료협력 모니터링 자료·추가지원신청서·중재 결과 보고서 초안 — 누적 행동기록 요약과 교사 입력만으로 쓴다."""
     gate = fba_data_gate(sample_size)
     if not gate["eligible"] and kind != "handover":  # 인수인계는 기능 추정이 아니므로 Tier2(행동 기록 적음) 학생도 쓴다
-        return gate["notice"]
+        return gate["notice"], ""
     title, secs, extra = DOCUMENT_SPECS[kind]
     if kind == "handover":  # '3구간: 2교시'의 3을 교시로 잘못 읽지 않도록 구간 번호를 뗀다
         evidence_summary = json.loads(re.sub(r"\d+\s*구간\s*:\s*", "", json.dumps(evidence_summary, ensure_ascii=False)))
@@ -1514,9 +1522,25 @@ def generate_document_draft(kind: str, student_info: dict, evidence_summary: dic
 2. 행동은 관찰·측정 가능한 용어와 숫자(건수, 기간, 강도)로 쓴다.
 3. {extra}
 4. 학생 이름은 쓰지 말고 '대상 학생'으로, 교직원·보호자 이름은 역할(담임, 보호자 등)로 쓴다. 문체는 '~함', '~임'으로 끝낸다."""
-    text = _call_llm(COMMON_BCBA_SYSTEM_PROMPT, prompt, 6000 if kind == "handover" else 2000)
+    with_examples = kind == "handover" and include_handover_examples
+    marker = "===HANDOVER_EXAMPLES==="
+    if with_examples:
+        prompt += f"""
+
+[선택용 예시 문장]
+초안을 먼저 완성한 뒤 별도 줄에 {marker} 를 그대로 출력한다. 그 아래에 다음 10개 절을 같은 번호와 제목으로 다시 쓴다.
+{sections}
+각 절마다 교사가 골라 붙일 수 있는 독립적인 한 문장 후보를 12개 목표로 작성한다. 후보마다 '- '로 시작하고 한 줄 60자 이내로 쓴다.
+후보는 위 학생의 기록에서 확인된 내용에 연결한다. 같은 근거로도 다음 담임이 활용할 수 있게 실제로 기록된 맥락, 의사소통 방식, 촉구 수준, 관찰 행동, 유지할 지원 중 서로 다른 초점을 제시한다.
+관찰된 사실과 다음 학년도 실행 제안을 구분한다. 실행 제안은 기록된 지원을 바탕으로 쓰고, 관찰한 것처럼 단정하지 않는다.
+기록에 없는 학생 특성이나 사례, 빈도, 진단, 약 이름, 효과를 만들지 않는다. 제목은 모두 남기고 근거가 부족한 절은 근거가 있는 후보만 쓴다.
+어순만 바꾼 중복 문장, 확인 필요·자료 없음 같은 채움 문장은 쓰지 않는다. 초안에 적용한 줄 수 제한은 후보에는 적용하지 않는다.
+"""
+    max_tokens = 12000 if with_examples else (6000 if kind == "handover" else 2000)
+    text = _call_llm(COMMON_BCBA_SYSTEM_PROMPT, prompt, max_tokens)
+    draft, _, examples = text.partition(marker) if with_examples else (text, "", "")
     # 인수인계 자료는 절마다 2줄(꼭 해주세요·피해주세요는 쉼표로 이은 1줄), 차트 4개와 함께 A4 1쪽
-    return cap_sections(tidy_document(text, secs[0]), secs, PAGE_LINES.get(kind, 2))
+    return cap_sections(tidy_document(draft, secs[0]), secs, PAGE_LINES.get(kind, 2)), examples.strip()
 
 
 # AI로 쓰는 문서는 기본 A4 1쪽(2026-11-28). 모델에게 줄이라고 다시 시켜도 거의 안 줄어서(실측), 절마다 줄 수와 줄 길이를 코드로 자른다.

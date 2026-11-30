@@ -211,7 +211,7 @@ export default function InterventionPage() {
                                 {step === "decision" && <DecisionStep head={head} bip={bip} setBip={editBip} save={save} logs={logs} behaviors={behaviors} goStep={k => setStep(k as StepKey)} />}
                                 {step === "report" && <ProgressStep head={head} bip={bip} setBip={editBip} save={save} behaviors={behaviors} logs={logs} goStep={k => setStep(k as StepKey)} />}
                                 {(step === "support" || step === "medical") && <ReferralStep key={step} kind={step} head={head} bip={bip} setBip={editBip} save={save} logs={logs} behaviors={behaviors} />}
-                                {step === "handover" && <HandoverStep head={head} bip={bip} setBip={editBip} save={save} logs={logs} behaviors={behaviors} />}
+                                {step === "handover" && <HandoverStep key={code} head={head} bip={bip} setBip={editBip} save={save} logs={logs} behaviors={behaviors} />}
                             </div>
                         )}
                     </div>
