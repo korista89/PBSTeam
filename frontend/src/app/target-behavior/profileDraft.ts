@@ -67,7 +67,7 @@ export function buildProfileDraft(source: string, unheadedField = "") {
     }
 
     const draft = Object.fromEntries(Object.entries(sections).map(([key, lines]) => [key, lines.slice(0, 2).join(" ")]));
-    const checklist = CHECKLIST_DOMAINS.flatMap(domain => {
+    const checklist = CHECKLIST_DOMAINS.flatMap<{ field: string; label: string; text: string; domainKey: string; option?: string }>(domain => {
         const lines = sections[domain.section] || [];
         const label = domain.label.replace(/^\d+\.\s*/, "");
         const exact = domain.options.flatMap(option => {
