@@ -6,6 +6,7 @@ const HEADINGS: Record<string, string> = {
 };
 const HEADING = /^(?:[0-9]+[.)]\s*|[①-⑳]\s*)?(기타\s*유의사항|유의사항|의사소통|학습\s*면|생활\s*면|건강\s*면)(?:\s*\([^)]*\))?(?:\s*[:：|]\s*|\s+|$)(.*)$/;
 const METADATA = /^(?:(?:성명|학생명|이름|학생코드|학급|학년|작성자|작성일|인계 교사|인수 교사|생년월일|주소|연락처|주민등록번호|보호자\s*(?:이름|성명))(?:\s*[:：|]|\s+|$)|경은PBS 지원 단계|표적행동\s*[:：]|학생정보\s*및\s*이해자료)/;
+const METADATA_LABEL = /^(?:성명|학생명|이름|학생코드|학급|학년|작성자|작성일|인계 교사|인수 교사|생년월일|주소|연락처|주민등록번호|보호자\s*(?:이름|성명))\s*[:：|]?$/;
 const IDENTIFIERS = /(?:주민등록번호|휴대전화|연락처|주소|생년월일)\s*[:：]|\b\d{6}[- ]?[1-8]\d{6}\b|\b01[016789][- ]?\d{3,4}[- ]?\d{4}\b/;
 
 // 영역 힌트는 원문을 보여 준다. 수행 수준이나 지원 정도는 단어만으로 판단하지 않는다.
@@ -41,26 +42,34 @@ const OPTION_EVIDENCE: Record<string, RegExp> = {
 export function buildProfileDraft(source: string, unheadedField = "") {
     const sections: Record<string, string[]> = {};
     let field = unheadedField;
+    let skipMetadataValue = false;
     let skipped = 0;
+    const unclassified: string[] = [];
     for (const part of source.split(/[\r\n\t]+/)) {
         let line = part.trim().replace(/^[-•·]\s*/, "");
         if (!line) continue;
         if (METADATA.test(line)) {
             field = "";
+            skipMetadataValue = METADATA_LABEL.test(line);
             continue;
         }
         const heading = line.match(HEADING);
+        if (skipMetadataValue && !heading) {
+            skipMetadataValue = false;
+            continue;
+        }
+        skipMetadataValue = false;
         if (heading) {
             field = HEADINGS[heading[1].replace(/\s+/g, "")] || HEADINGS[heading[1].replace(/\s+/g, " ")];
             line = heading[2].trim().replace(/^[-•·]\s*/, "");
         }
         if (!line) continue;
-        if (!field || IDENTIFIERS.test(line)) {
+        if (IDENTIFIERS.test(line)) {
             skipped++;
             continue;
         }
         const phrases = line.split(/(?<=[.!?。])\s+/).map(text => text.trim()).filter(Boolean);
-        const items = sections[field] ||= [];
+        const items = field ? (sections[field] ||= []) : unclassified;
         for (const phrase of phrases) {
             if (!items.includes(phrase)) items.push(phrase);
         }
@@ -82,5 +91,5 @@ export function buildProfileDraft(source: string, unheadedField = "") {
         const clue = terms && lines.find(line => terms.test(line));
         return clue ? [{ field: domain.section, label, text: clue, domainKey: domain.key, option: undefined }] : [];
     });
-    return { draft, sections, checklist, skipped };
+    return { draft, sections, checklist, skipped, unclassified };
 }

@@ -866,12 +866,22 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
     const [unheadedField, setUnheadedField] = useState("");
     const [previousDraft, setPreviousDraft] = useState<ReturnType<typeof buildProfileDraft> | null>(null);
     const [appliedCount, setAppliedCount] = useState(0);
+    const [aiStatus, setAiStatus] = useState("");
+    const [aiLoading, setAiLoading] = useState(false);
+    const pending = React.useRef<AbortController | null>(null);
+    useEffect(() => () => pending.current?.abort(), []);
+    const resetSuggestions = () => {
+        pending.current?.abort();
+        setPreviousDraft(null);
+        setAiStatus("");
+        setAiLoading(false);
+    };
 
     const set = (patch: Record<string, string>) => store.set(patch);
     // 예전 '의사소통' 칸(comm)은 학습면에 합쳐 보여 주고, 고치면 학습면으로 옮긴다.
     const val = (f: string) => prose(f === "learning" ? [cur.learning, cur.comm].map(x => (x || "").trim()).filter(Boolean).join("\n") : cur[f] || "");
     const setVal = (f: string, v: string) => set(f === "learning" ? { learning: v, comm: "" } : { [f]: v });
-    const showPreviousDraft = () => {
+    const showPreviousDraft = async () => {
         const result = buildProfileDraft(previousProfile, unheadedField);
         const patch = Object.fromEntries(Object.entries(result.draft).filter(([field]) => !val(field).trim()));
         const count = Object.keys(patch).length;
@@ -879,6 +889,41 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
         if (count) set(patch);
         setAppliedCount(count);
         setPreviousDraft(result);
+        const sentences = [...new Set([...Object.values(result.sections).flat(), ...result.unclassified])];
+        if (!sentences.length) return;
+        pending.current?.abort();
+        const controller = new AbortController();
+        pending.current = controller;
+        setAiStatus("");
+        setAiLoading(true);
+        try {
+            const areas = CHECKLIST_DOMAINS.map(domain => ({
+                label: PROFILE_ROWS.find(([, field]) => field === domain.section)?.[0] + " / " + domain.label,
+                options: domain.options,
+            }));
+            const { data } = await axios.post<{ matches: { sentence: number; area: number; options: number[] }[] }>(
+                `${API_BASE_URL}/api/v1/bip/students/${encodeURIComponent(head.code)}/profile-checklist-recommendations`,
+                { sentences, areas }, { signal: controller.signal, timeout: 210000 },
+            );
+            if (controller.signal.aborted) return;
+            const checklist = data.matches.flatMap(match => {
+                const domain = CHECKLIST_DOMAINS[match.area];
+                const text = sentences[match.sentence];
+                if (!domain || !text) return [];
+                const label = domain.label.replace(/^\d+\.\s*/, "");
+                const options = match.options.map(index => domain.options[index]).filter(Boolean);
+                return (options.length ? options : [undefined]).map(option => ({
+                    field: domain.section, domainKey: domain.key, option, text,
+                    label: option ? label + " · " + option : label,
+                }));
+            });
+            setPreviousDraft({ ...result, checklist: [...checklist, ...result.checklist] });
+            setAiStatus(checklist.length ? "AI 추천을 아래 체크리스트에 표시했습니다." : "AI가 관련 영역을 찾지 못했습니다. 기존 후보를 확인하세요.");
+        } catch (error) {
+            if (!controller.signal.aborted) setAiStatus("AI 추천을 불러오지 못했습니다. 붙여넣은 내용을 확인하고 다시 시도하세요.");
+        } finally {
+            if (!controller.signal.aborted) setAiLoading(false);
+        }
     };
     const recommendations = useMemo(() => {
         if (!previousDraft) return {};
@@ -886,8 +931,9 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
             const grouped = new Map<string, string[]>();
             const seen = new Set<string>();
             for (const item of previousDraft.checklist) {
-                if (item.field !== field || seen.has(item.text)) continue;
-                grouped.set(item.label, [...(grouped.get(item.label) || []), item.text]);
+                if (item.field !== field) continue;
+                const items = grouped.get(item.label) || [];
+                if (!items.includes(item.text)) grouped.set(item.label, [...items, item.text]);
                 seen.add(item.text);
             }
             const quotes = (previousDraft.sections[field] || []).filter(text => !seen.has(text));
@@ -973,39 +1019,40 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                     <button className="btn btn-primary" onClick={() => save({ ...bip, ProgressReport: JSON.stringify({ ...parseJson<any>(bip.ProgressReport, {}), profile: { ...cur, learning: val("learning"), comm: "", date: dateVal, author } }) })}>💾 저장</button>
                 </div>
                 <div style={{ fontSize: "0.75rem", color: "#64748b", marginTop: 6 }}>
-                    <b>제출 의무가 없는 작성 도우미</b>입니다. 학교 양식을 쓸 때 <b>예시 문장 고르기(경은학교 학생 이해 체크리스트)</b>에서 맞는 항목을 눌러 초안을 만들고, 미리보기에서 한글(HWPX)로 저장해 쓰면 됩니다. 이 내용은 AI 분석에 쓰이지 않습니다. <b>경은PBS 지원 단계</b>는 이번 달 Tier 현황과 행동중재계획에서 자동으로 들어갑니다. 칸마다 2~4줄이면 A4 1쪽이 됩니다(○○은 채울 자리). 인적사항(주민번호·주소·연락처)은 적지 않습니다.
+                    <b>제출 의무가 없는 작성 도우미</b>입니다. 학교 양식을 쓸 때 <b>예시 문장 고르기(경은학교 학생 이해 체크리스트)</b>에서 맞는 항목을 눌러 초안을 만들고, 미리보기에서 한글(HWPX)로 저장해 쓰면 됩니다. 전년도 자료의 비식별 문장은 초안 버튼을 눌렀을 때 체크리스트 추천에 사용합니다. <b>경은PBS 지원 단계</b>는 이번 달 Tier 현황과 행동중재계획에서 자동으로 들어갑니다. 칸마다 2~4줄이면 A4 1쪽이 됩니다(○○은 채울 자리). 인적사항(주민번호·주소·연락처)은 적지 않습니다.
                 </div>
             </div>
 
             <section className="no-print" style={card} aria-label="전년도 자료로 초안 작성">
                 <label style={{ display: "block", fontWeight: 700, marginBottom: 6 }}>
                     전년도 학생정보 및 이해자료 붙여넣기
-                    <Area value={previousProfile} onChange={value => { setPreviousProfile(value); setPreviousDraft(null); }}
+                    <Area value={previousProfile} onChange={value => { setPreviousProfile(value); resetSuggestions(); }}
                         rows={4} placeholder="실명과 연락처를 지우고 학습면·생활면·건강면·기타 유의사항을 붙여넣으세요." />
                 </label>
                 <p style={{ margin: "4px 0 8px", fontSize: "0.8rem", color: "#475569" }}>
-                    붙여넣은 원문은 이 화면에서만 처리됩니다. 빈 칸에 초안을 넣고 해당 체크리스트를 엽니다. 전년도 내용이 지금도 맞는지 확인한 뒤 저장하세요.
+                    실명·연락처 등 식별 정보를 지운 문장만 입력하세요. 버튼을 누르면 비식별 문장을 학교에서 설정한 AI로 보내 체크리스트 추천을 받습니다. 전년도 내용은 현재 모습과 대조해 저장하세요.
                 </p>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <label>
                         제목 없는 문장의 항목{" "}
-                        <select value={unheadedField} onChange={event => { setUnheadedField(event.target.value); setPreviousDraft(null); }}>
+                        <select value={unheadedField} onChange={event => { setUnheadedField(event.target.value); resetSuggestions(); }}>
                             <option value="">직접 지정하지 않음</option>
                             {PROFILE_ROWS.map(([title, field]) => <option key={field} value={field}>{title}</option>)}
                         </select>
                     </label>
-                    <button type="button" className="btn btn-secondary" disabled={!previousProfile.trim()}
-                        onClick={showPreviousDraft}>초안과 예시 문장 보기</button>
+                    <button type="button" className="btn btn-secondary" disabled={!previousProfile.trim() || aiLoading}
+                        onClick={showPreviousDraft}>{aiLoading ? "AI 추천을 찾는 중…" : "초안과 예시 문장 보기"}</button>
                 </div>
+                {aiStatus && <p role="status" style={{ margin: "6px 0 0" }}>{aiStatus}</p>}
                 {previousDraft && (
                     <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
-                        {!Object.keys(previousDraft.draft).length && (
+                        {!Object.keys(previousDraft.draft).length && !previousDraft.checklist.length && !aiLoading && (
                             <p role="status" style={{ margin: 0 }}>분류할 내용이 없습니다. 항목 제목을 함께 붙여넣거나 제목 없는 문장의 항목을 지정하세요.</p>
                         )}
                         {previousDraft.skipped > 0 && (
                             <p role="status" style={{ margin: 0 }}>항목을 알 수 없거나 식별 정보가 포함된 {previousDraft.skipped}줄은 후보에서 제외했습니다.</p>
                         )}
-                        {Object.keys(previousDraft.draft).length > 0 && (
+                        {(Object.keys(previousDraft.draft).length > 0 || previousDraft.checklist.length > 0) && (
                             <p role="status" style={{ margin: 0 }}>
                                 {appliedCount > 0 ? `빈 칸 ${appliedCount}개에 초안을 넣었습니다. ` : ""}
                                 아래 표의 체크리스트에서 추천 문장을 확인하세요.
