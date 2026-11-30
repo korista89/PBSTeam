@@ -314,6 +314,8 @@ def profile_checklist_recommendations(
         },
     }
     answer = _call_llm(system, json.dumps(payload, ensure_ascii=False), 6000).strip()
+    if answer.startswith("⚠️"):  # _call_llm은 실패 시 예외 대신 경고 문구를 돌려준다
+        raise HTTPException(status_code=503, detail="AI 연결에 실패했습니다. 잠시 뒤 다시 시도하거나 관리자에게 알려 주세요.")
     answer = re.sub(r"^```(?:json)?\s*|\s*```$", "", answer, flags=re.IGNORECASE)
     try:
         parsed = json.loads(answer)

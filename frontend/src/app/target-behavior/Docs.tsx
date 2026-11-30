@@ -925,16 +925,20 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                     };
                 });
             });
-            setPreviousDraft({ ...result, checklist: [...checklist, ...result.checklist] });
-            const areasFound = new Set(checklist.map(item => item.domainKey)).size;
-            const buttonsFound = new Set(checklist.filter(item => item.option).map(item => itemKey(item.domainKey, item.option!))).size;
+            const merged = [...checklist, ...result.checklist];
+            setPreviousDraft({ ...result, checklist: merged });
+            const areasFound = new Set(merged.map(item => item.domainKey)).size;
+            const buttonsFound = new Set(merged.filter(item => item.option).map(item => itemKey(item.domainKey, item.option!))).size;
+            const prefix = checklist.length ? "AI·기록 기반 추천" : "기록 기반 추천";
             setAiStatus(areasFound
-                ? `AI가 관련 영역 ${areasFound}개와 버튼 후보 ${buttonsFound}개를 찾았습니다. 아래 체크리스트에서 확인하세요.`
-                : "AI가 관련 영역을 찾지 못했습니다. 기존 후보를 확인하세요.");
+                ? `${prefix} 영역 ${areasFound}개, 버튼 후보 ${buttonsFound}개를 아래 체크리스트에 표시했습니다.`
+                : "관찰 내용과 연결되는 체크리스트 후보를 찾지 못했습니다.");
         } catch (error) {
             if (!controller.signal.aborted) {
                 const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
-                setAiStatus(typeof detail === "string" ? detail : "AI 추천을 불러오지 못했습니다. 다시 시도하세요.");
+                setAiStatus(result.checklist.length
+                    ? "기록 기반 추천을 표시했습니다. AI 추천은 불러오지 못했습니다."
+                    : typeof detail === "string" ? detail : "AI 추천을 불러오지 못했습니다. 다시 시도하세요.");
             }
         } finally {
             if (!controller.signal.aborted) setAiLoading(false);
