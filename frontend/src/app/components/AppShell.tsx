@@ -92,11 +92,12 @@ export default function AppShell({
     ];
     const navGroups: NavGroup[] = isAfterschool() ? afterschoolNav : [
         {
-            groupTitle: "작성 도우미",
+            groupTitle: "학기말 문서 작성 도우미",
             items: [
                 { href: "/student-info", label: "학생정보 및 이해자료 작성 도우미", key: "student-info", icon: "📇" },
                 { href: "https://ges-cu.vercel.app/foundation", label: "교과 평가 작성 도우미", key: "ext-cu", icon: "📝", external: true, ssoTarget: "ges-cu" },
-                { href: "https://ges-iep.vercel.app/", label: "11-2월/2학기 IEP 평가 작성 도우미", key: "ext-iep", icon: "📋", external: true, ssoTarget: "ges-iep" }
+                { href: "https://ges-iep.vercel.app/", label: "11-2월/2학기 IEP 평가 작성 도우미", key: "ext-iep", icon: "📋", external: true, ssoTarget: "ges-iep" },
+                { href: "/target-behavior?step=handover", label: "Tier2,3 인수인계 자료 작성 도우미", key: "semester-handover", icon: "📄" }
             ]
         },
         {
@@ -252,8 +253,10 @@ export default function AppShell({
                                             </a>
                                         );
                                     }
+                                    // Reload this route so its initial step is read even from the same page.
+                                    const MenuLink = item.key === "semester-handover" || item.key === "target-behavior" ? "a" : Link;
                                     return (
-                                        <Link
+                                        <MenuLink
                                             key={item.key}
                                             href={item.href}
                                             className={`sidebar-link ${isActive ? "active" : ""}`}
@@ -262,7 +265,7 @@ export default function AppShell({
                                         >
                                             <span style={{ fontSize: "1.05rem", width: "20px", textAlign: "center" }}>{item.icon}</span>
                                             <span className="sidebar-link-text">{item.label}</span>
-                                        </Link>
+                                        </MenuLink>
                                     );
                                 })}
                             </div>

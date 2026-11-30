@@ -135,8 +135,9 @@ export default function InterventionPage() {
 
     return (
         <AuthCheck>
-            <AppShell currentPage="target-behavior" title="🧩 개별학생 행동중재"
+            <AppShell currentPage={step === "handover" ? "semester-handover" : "target-behavior"} title="🧩 개별학생 행동중재"
                 subtitle="이해(학생정보·현황) → 평가(FBA) → 중재(계획 → 모니터링 → 의사결정 → 결과 보고서, 계획1·계획2…) → 연계(추가지원·의료협력·인수인계)">
+                <p style={{ color: "#475569", fontSize: "0.875rem", lineHeight: 1.6 }}>이 도우미는 경은학교 선생님들의 학기말 업무를 돕기 위해 만들었습니다. 학생 개인정보는 비식별 처리되어 있으며, 저장된 원자료는 학기 종료 후 일괄 삭제할 예정입니다.</p>
                 <div className="behavior-outer-grid" style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 20, alignItems: "start" }}>
                     <div className="card" style={{ padding: 16 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
