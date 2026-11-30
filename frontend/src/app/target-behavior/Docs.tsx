@@ -642,8 +642,8 @@ const cleanRemove = (base: string, target: string) =>
     base.replace(target, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
 
 // 학생정보 예시 문장 고르기: 경은학교 학생 이해 체크리스트(전 영역 교차 상반·추천 지원)
-function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds, recommendations, suggestedOptions, suggestedIds }: {
-    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[]; allPickedIds: Set<string>; recommendations?: BankGroup[]; suggestedOptions: Map<string, string[]>; suggestedIds: Map<string, string>;
+function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds, recommendations, suggestedOptions, suggestedIds, suggestedDomains }: {
+    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[]; allPickedIds: Set<string>; recommendations?: BankGroup[]; suggestedOptions: Map<string, string[]>; suggestedIds: Map<string, { text: string; tentative?: boolean }>; suggestedDomains: Set<string>;
 }) {
     const [styleIdx, setStyleIdx] = useState<Record<string, number>>({});
     const details = React.useRef<HTMLDetailsElement>(null);
@@ -651,11 +651,11 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
         if (recommendations?.length && details.current) details.current.open = true;
     }, [recommendations]);
     const text = value || "";
-    const combinedIds = new Set([...allPickedIds, ...suggestedIds.keys()]);
+    const combinedIds = new Set([...allPickedIds, ...[...suggestedIds].filter(([, match]) => !match.tentative).map(([id]) => id)]);
 
     const matchedVariant = (domKey: string, opt: string): string | null => {
         const variants = CHECKLIST_SENTENCE_BANK[domKey]?.[opt] || [];
-        const original = suggestedIds.get(itemKey(domKey, opt));
+        const original = suggestedIds.get(itemKey(domKey, opt))?.text;
         return variants.find(v => text.includes(v)) || (original && text.includes(original) ? original : null);
     };
 
@@ -667,7 +667,7 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
         }
         const variants = CHECKLIST_SENTENCE_BANK[domKey]?.[opt] || [];
         const sIdx = styleIdx[domKey] ?? (domIdx % 3);
-        const sentence = suggestedIds.get(itemKey(domKey, opt)) || variants[sIdx % variants.length];
+        const sentence = suggestedIds.get(itemKey(domKey, opt))?.text || variants[sIdx % variants.length];
         if (!sentence) return;
         onChange(cleanJoin(text, sentence));
     };
@@ -747,11 +747,12 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 8 }}>
                             {domains.map((dom, domIdx) => {
                                 const picked = dom.options.filter(opt => matchedVariant(dom.key, opt));
+                                const related = suggestedDomains.has(dom.key);
                                 return (
-                                    <div key={dom.key} style={{ padding: 8, borderRadius: 6, border: picked.length ? "1px solid #93c5fd" : "1px solid #e2e8f0", background: "#fff" }}>
+                                    <div key={dom.key} style={{ padding: 8, borderRadius: 6, border: related || picked.length ? "1px solid #93c5fd" : "1px solid #e2e8f0", background: related ? "#eff6ff" : "#fff" }}>
                                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
                                             <span style={{ fontWeight: 700, color: "#334155", fontSize: "8pt" }}>
-                                                {dom.label}{picked.length > 0 && <span style={{ marginLeft: 4, color: "#059669" }}>✓</span>}
+                                                {dom.label}{related && <span style={{ marginLeft: 4, color: "#1d4ed8" }}>추천 영역</span>}{picked.length > 0 && <span style={{ marginLeft: 4, color: "#059669" }}>✓</span>}
                                             </span>
                                             {picked.length > 0 && (
                                                 <button
@@ -768,12 +769,12 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
                                             {dom.options.map(opt => {
                                                 const active = picked.includes(opt);
                                                 const id = itemKey(dom.key, opt);
-                                                const suggested = suggestedIds.has(id);
+                                                const suggested = suggestedIds.get(id);
                                                 const relatedIds = suggested ? new Set([...combinedIds].filter(other => other !== id)) : combinedIds;
                                                 const nearby = [...picked, ...(suggestedOptions.get(dom.key) || [])].filter(item => item !== opt);
                                                 const rel = active ? "normal" : getOptionRelation(dom.key, opt, nearby, relatedIds);
                                                 const conflicting = rel === "conflicting";
-                                                const recommended = !conflicting && (suggested || rel === "recommended");
+                                                const recommended = !conflicting && (Boolean(suggested) || rel === "recommended");
                                                 return (
                                                     <button
                                                         key={opt}
@@ -783,7 +784,7 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
                                                             conflicting
                                                                 ? "현재 선택 또는 전년도 추천과 동시에 해당하기 어려운 항목입니다."
                                                                 : recommended
-                                                                    ? suggested ? "전년도 기록에 근거한 추천 항목입니다." : "함께 고려할 추천 항목입니다."
+                                                                    ? suggested?.tentative ? "전년도 기록과 관련된 검토 후보입니다." : suggested ? "전년도 기록에 근거한 추천 항목입니다." : "함께 고려할 추천 항목입니다."
                                                                     : undefined
                                                         }
                                                         onClick={() => toggleOption(dom.key, opt, domIdx)}
@@ -863,7 +864,6 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
     const store = useStore(bip, setBip, "profile");
     const cur = store.cur;
     const [previousProfile, setPreviousProfile] = useState("");
-    const [unheadedField, setUnheadedField] = useState("");
     const [previousDraft, setPreviousDraft] = useState<ReturnType<typeof buildProfileDraft> | null>(null);
     const [appliedCount, setAppliedCount] = useState(0);
     const [aiStatus, setAiStatus] = useState("");
@@ -882,7 +882,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
     const val = (f: string) => prose(f === "learning" ? [cur.learning, cur.comm].map(x => (x || "").trim()).filter(Boolean).join("\n") : cur[f] || "");
     const setVal = (f: string, v: string) => set(f === "learning" ? { learning: v, comm: "" } : { [f]: v });
     const showPreviousDraft = async () => {
-        const result = buildProfileDraft(previousProfile, unheadedField);
+        const result = buildProfileDraft(previousProfile);
         const patch = Object.fromEntries(Object.entries(result.draft).filter(([field]) => !val(field).trim()));
         const count = Object.keys(patch).length;
         if (patch.learning) patch.comm = "";
@@ -890,7 +890,10 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
         setAppliedCount(count);
         setPreviousDraft(result);
         const sentences = [...new Set([...Object.values(result.sections).flat(), ...result.unclassified])];
-        if (!sentences.length) return;
+        if (!sentences.length) {
+            setAiStatus("분석할 문장이 없습니다. 식별 정보를 제외한 관찰 문장을 붙여넣으세요.");
+            return;
+        }
         pending.current?.abort();
         const controller = new AbortController();
         pending.current = controller;
@@ -901,7 +904,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                 label: PROFILE_ROWS.find(([, field]) => field === domain.section)?.[0] + " / " + domain.label,
                 options: domain.options,
             }));
-            const { data } = await axios.post<{ matches: { sentence: number; area: number; options: number[] }[] }>(
+            const { data } = await axios.post<{ matches: { sentence: number; area: number; options: number[]; review_options?: number[] }[] }>(
                 `${API_BASE_URL}/api/v1/bip/students/${encodeURIComponent(head.code)}/profile-checklist-recommendations`,
                 { sentences, areas }, { signal: controller.signal, timeout: 210000 },
             );
@@ -911,16 +914,28 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                 const text = sentences[match.sentence];
                 if (!domain || !text) return [];
                 const label = domain.label.replace(/^\d+\.\s*/, "");
-                const options = match.options.map(index => domain.options[index]).filter(Boolean);
-                return (options.length ? options : [undefined]).map(option => ({
-                    field: domain.section, domainKey: domain.key, option, text,
-                    label: option ? label + " · " + option : label,
-                }));
+                const confirmed = match.options.map(index => domain.options[index]).filter(Boolean);
+                const review = (match.review_options || []).map(index => domain.options[index]).filter(Boolean);
+                const options = [...confirmed, ...review];
+                return (options.length ? options : [undefined]).map(option => {
+                    const tentative = option !== undefined && review.includes(option);
+                    return {
+                        field: domain.section, domainKey: domain.key, option, text, tentative,
+                        label: option ? label + " · " + option + (tentative ? " (검토 후보)" : "") : label,
+                    };
+                });
             });
             setPreviousDraft({ ...result, checklist: [...checklist, ...result.checklist] });
-            setAiStatus(checklist.length ? "AI 추천을 아래 체크리스트에 표시했습니다." : "AI가 관련 영역을 찾지 못했습니다. 기존 후보를 확인하세요.");
+            const areasFound = new Set(checklist.map(item => item.domainKey)).size;
+            const buttonsFound = new Set(checklist.filter(item => item.option).map(item => itemKey(item.domainKey, item.option!))).size;
+            setAiStatus(areasFound
+                ? `AI가 관련 영역 ${areasFound}개와 버튼 후보 ${buttonsFound}개를 찾았습니다. 아래 체크리스트에서 확인하세요.`
+                : "AI가 관련 영역을 찾지 못했습니다. 기존 후보를 확인하세요.");
         } catch (error) {
-            if (!controller.signal.aborted) setAiStatus("AI 추천을 불러오지 못했습니다. 붙여넣은 내용을 확인하고 다시 시도하세요.");
+            if (!controller.signal.aborted) {
+                const detail = axios.isAxiosError(error) ? error.response?.data?.detail : undefined;
+                setAiStatus(typeof detail === "string" ? detail : "AI 추천을 불러오지 못했습니다. 다시 시도하세요.");
+            }
         } finally {
             if (!controller.signal.aborted) setAiLoading(false);
         }
@@ -979,16 +994,21 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
         });
         return s;
     }, [cur.learning, cur.comm, cur.life, cur.health, cur.guide]);
+    const suggestedDomains = new Set(previousDraft?.checklist.map(item => item.domainKey));
     const suggestedOptions = new Map<string, string[]>();
-    const suggestedIds = new Map<string, string>();
+    const suggestedIds = new Map<string, { text: string; tentative?: boolean }>();
     for (const item of previousDraft?.checklist || []) {
         if (!item.option) continue;
         const { domainKey, option } = item;
         const selected = CHECKLIST_DOMAINS.find(domain => domain.key === domainKey)?.options
             .filter(candidate => allPickedIds.has(itemKey(domainKey, candidate))) || [];
         if (getOptionRelation(domainKey, option, selected, allPickedIds) === "conflicting") continue;
-        suggestedOptions.set(domainKey, [...(suggestedOptions.get(domainKey) || []), option]);
-        suggestedIds.set(itemKey(domainKey, option), item.text);
+        const id = itemKey(domainKey, option);
+        const existing = suggestedIds.get(id);
+        if (!existing || (existing.tentative && !item.tentative)) {
+            suggestedIds.set(id, { text: item.text, tentative: item.tentative });
+        }
+        if (!item.tentative) suggestedOptions.set(domainKey, [...(suggestedOptions.get(domainKey) || []), option]);
     }
     const sections: [string, React.ReactNode][] = [
         ["경은PBS 지원 단계", <div key="pbs" style={{ whiteSpace: "pre-wrap" }}>{pbs}<div className="no-print" style={{ fontSize: "8pt", color: "#94a3b8" }}>자동 기입(이번 달 Tier 현황·행동중재계획)</div></div>],
@@ -1003,6 +1023,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                 recommendations={recommendations[f]}
                 suggestedOptions={suggestedOptions}
                 suggestedIds={suggestedIds}
+                suggestedDomains={suggestedDomains}
             />
         </div>]),
     ];
@@ -1027,28 +1048,18 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                 <label style={{ display: "block", fontWeight: 700, marginBottom: 6 }}>
                     전년도 학생정보 및 이해자료 붙여넣기
                     <Area value={previousProfile} onChange={value => { setPreviousProfile(value); resetSuggestions(); }}
-                        rows={4} placeholder="실명과 연락처를 지우고 학습면·생활면·건강면·기타 유의사항을 붙여넣으세요." />
+                        rows={4} placeholder="실명과 연락처를 지운 뒤, 제목 없이 문장만 붙여넣어도 됩니다." />
                 </label>
                 <p style={{ margin: "4px 0 8px", fontSize: "0.8rem", color: "#475569" }}>
                     실명·연락처 등 식별 정보를 지운 문장만 입력하세요. 버튼을 누르면 비식별 문장을 학교에서 설정한 AI로 보내 체크리스트 추천을 받습니다. 전년도 내용은 현재 모습과 대조해 저장하세요.
                 </p>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                    <label>
-                        제목 없는 문장의 항목{" "}
-                        <select value={unheadedField} onChange={event => { setUnheadedField(event.target.value); resetSuggestions(); }}>
-                            <option value="">직접 지정하지 않음</option>
-                            {PROFILE_ROWS.map(([title, field]) => <option key={field} value={field}>{title}</option>)}
-                        </select>
-                    </label>
                     <button type="button" className="btn btn-secondary" disabled={!previousProfile.trim() || aiLoading}
                         onClick={showPreviousDraft}>{aiLoading ? "AI 추천을 찾는 중…" : "초안과 예시 문장 보기"}</button>
                 </div>
                 {aiStatus && <p role="status" style={{ margin: "6px 0 0" }}>{aiStatus}</p>}
                 {previousDraft && (
                     <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
-                        {!Object.keys(previousDraft.draft).length && !previousDraft.checklist.length && !aiLoading && (
-                            <p role="status" style={{ margin: 0 }}>분류할 내용이 없습니다. 항목 제목을 함께 붙여넣거나 제목 없는 문장의 항목을 지정하세요.</p>
-                        )}
                         {previousDraft.skipped > 0 && (
                             <p role="status" style={{ margin: 0 }}>항목을 알 수 없거나 식별 정보가 포함된 {previousDraft.skipped}줄은 후보에서 제외했습니다.</p>
                         )}
