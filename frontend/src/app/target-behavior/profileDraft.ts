@@ -32,6 +32,12 @@ const DOMAIN_TERMS: Record<string, RegExp> = {
     family_collab: /가정과|보호자와/,
 };
 
+const normalizeMatch = (text: string) => text.normalize("NFKC").replace(/[\s.!?。]/g, "");
+const OPTION_EVIDENCE: Record<string, RegExp> = {
+    "AAC·그림카드(PECS) 사용": /^(?:AAC|PECS|그림\s*카드)(?:로|를\s*(?:사용해|사용하여|활용해|활용하여|전달해))\s*(?:요청|요구|표현|의사소통)(?:을|를)?\s*(?:함|한다|했음|하였음)[.!]?$/i,
+    "촉구 없이 독립 수행 가능": /^촉구\s*없이\s*(?:독립적으로|스스로)\s*수행(?:함|한다|했음)[.!]?$/,
+};
+
 export function buildProfileDraft(source: string, unheadedField = "") {
     const sections: Record<string, string[]> = {};
     let field = unheadedField;
@@ -67,13 +73,14 @@ export function buildProfileDraft(source: string, unheadedField = "") {
         const exact = domain.options.flatMap(option => {
             if (option === "미확인") return [];
             const variants = CHECKLIST_SENTENCE_BANK[domain.key]?.[option] || [];
-            const match = lines.find(line => variants.includes(line));
-            return match ? [{ field: domain.section, label: label + " · " + option, text: match }] : [];
+            const labels = new Set([option, ...variants].map(normalizeMatch));
+            const match = lines.find(line => labels.has(normalizeMatch(line)) || OPTION_EVIDENCE[option]?.test(line));
+            return match ? [{ field: domain.section, label: label + " · " + option, text: match, domainKey: domain.key, option }] : [];
         });
         if (exact.length) return exact;
         const terms = DOMAIN_TERMS[domain.key];
         const clue = terms && lines.find(line => terms.test(line));
-        return clue ? [{ field: domain.section, label, text: clue }] : [];
+        return clue ? [{ field: domain.section, label, text: clue, domainKey: domain.key, option: undefined }] : [];
     });
     return { draft, sections, checklist, skipped };
 }

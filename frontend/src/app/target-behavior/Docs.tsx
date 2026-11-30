@@ -642,8 +642,8 @@ const cleanRemove = (base: string, target: string) =>
     base.replace(target, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
 
 // 학생정보 예시 문장 고르기: 경은학교 학생 이해 체크리스트(전 영역 교차 상반·추천 지원)
-function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds, recommendations }: {
-    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[]; allPickedIds: Set<string>; recommendations?: BankGroup[];
+function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds, recommendations, suggestedOptions, suggestedIds }: {
+    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[]; allPickedIds: Set<string>; recommendations?: BankGroup[]; suggestedOptions: Map<string, string[]>; suggestedIds: Map<string, string>;
 }) {
     const [styleIdx, setStyleIdx] = useState<Record<string, number>>({});
     const details = React.useRef<HTMLDetailsElement>(null);
@@ -651,10 +651,12 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
         if (recommendations?.length && details.current) details.current.open = true;
     }, [recommendations]);
     const text = value || "";
+    const combinedIds = new Set([...allPickedIds, ...suggestedIds.keys()]);
 
     const matchedVariant = (domKey: string, opt: string): string | null => {
         const variants = CHECKLIST_SENTENCE_BANK[domKey]?.[opt] || [];
-        return variants.find(v => text.includes(v)) || null;
+        const original = suggestedIds.get(itemKey(domKey, opt));
+        return variants.find(v => text.includes(v)) || (original && text.includes(original) ? original : null);
     };
 
     const toggleOption = (domKey: string, opt: string, domIdx: number) => {
@@ -665,7 +667,7 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
         }
         const variants = CHECKLIST_SENTENCE_BANK[domKey]?.[opt] || [];
         const sIdx = styleIdx[domKey] ?? (domIdx % 3);
-        const sentence = variants[sIdx % variants.length];
+        const sentence = suggestedIds.get(itemKey(domKey, opt)) || variants[sIdx % variants.length];
         if (!sentence) return;
         onChange(cleanJoin(text, sentence));
     };
@@ -765,9 +767,13 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
                                         <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
                                             {dom.options.map(opt => {
                                                 const active = picked.includes(opt);
-                                                const rel = active ? "normal" : getOptionRelation(dom.key, opt, picked, allPickedIds);
+                                                const id = itemKey(dom.key, opt);
+                                                const suggested = suggestedIds.has(id);
+                                                const relatedIds = suggested ? new Set([...combinedIds].filter(other => other !== id)) : combinedIds;
+                                                const nearby = [...picked, ...(suggestedOptions.get(dom.key) || [])].filter(item => item !== opt);
+                                                const rel = active ? "normal" : getOptionRelation(dom.key, opt, nearby, relatedIds);
                                                 const conflicting = rel === "conflicting";
-                                                const recommended = rel === "recommended";
+                                                const recommended = !conflicting && (suggested || rel === "recommended");
                                                 return (
                                                     <button
                                                         key={opt}
@@ -775,9 +781,9 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds,
                                                         disabled={conflicting}
                                                         title={
                                                             conflicting
-                                                                ? "선택한 특성과 동시에 해당하기 어려워 선택할 수 없습니다."
+                                                                ? "현재 선택 또는 전년도 추천과 동시에 해당하기 어려운 항목입니다."
                                                                 : recommended
-                                                                    ? "선택한 특성과 함께 고려하면 좋은 추천 항목입니다."
+                                                                    ? suggested ? "전년도 기록에 근거한 추천 항목입니다." : "함께 고려할 추천 항목입니다."
                                                                     : undefined
                                                         }
                                                         onClick={() => toggleOption(dom.key, opt, domIdx)}
@@ -927,6 +933,17 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
         });
         return s;
     }, [cur.learning, cur.comm, cur.life, cur.health, cur.guide]);
+    const suggestedOptions = new Map<string, string[]>();
+    const suggestedIds = new Map<string, string>();
+    for (const item of previousDraft?.checklist || []) {
+        if (!item.option) continue;
+        const { domainKey, option } = item;
+        const selected = CHECKLIST_DOMAINS.find(domain => domain.key === domainKey)?.options
+            .filter(candidate => allPickedIds.has(itemKey(domainKey, candidate))) || [];
+        if (getOptionRelation(domainKey, option, selected, allPickedIds) === "conflicting") continue;
+        suggestedOptions.set(domainKey, [...(suggestedOptions.get(domainKey) || []), option]);
+        suggestedIds.set(itemKey(domainKey, option), item.text);
+    }
     const sections: [string, React.ReactNode][] = [
         ["경은PBS 지원 단계", <div key="pbs" style={{ whiteSpace: "pre-wrap" }}>{pbs}<div className="no-print" style={{ fontSize: "8pt", color: "#94a3b8" }}>자동 기입(이번 달 Tier 현황·행동중재계획)</div></div>],
         ...PROFILE_ROWS.map(([t, f, ph]): [string, React.ReactNode] => [t, <div key={f}>
@@ -938,6 +955,8 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                 domains={CHECKLIST_DOMAINS.filter(d => d.section === f)}
                 allPickedIds={allPickedIds}
                 recommendations={recommendations[f]}
+                suggestedOptions={suggestedOptions}
+                suggestedIds={suggestedIds}
             />
         </div>]),
     ];
