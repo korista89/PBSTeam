@@ -787,7 +787,6 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
     const store = useStore(bip, setBip, "profile");
     const cur = store.cur;
     const set = (patch: Record<string, string>) => store.set(patch);
-    const hand = parseJson<any>(bip.ProgressReport, {}).handover || {};
     // 예전 '의사소통' 칸(comm)은 학습면에 합쳐 보여 주고, 고치면 학습면으로 옮긴다.
     const val = (f: string) => prose(f === "learning" ? [cur.learning, cur.comm].map(x => (x || "").trim()).filter(Boolean).join("\n") : cur[f] || "");
     const setVal = (f: string, v: string) => set(f === "learning" ? { learning: v, comm: "" } : { [f]: v });
@@ -802,18 +801,6 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
             else if (on && nextGuide.includes(sentence)) nextGuide = cleanRemove(nextGuide, sentence);
         }
         set({ flags: nextFlags, guide: nextGuide });
-    };
-    // 이미 있는 자료(인수인계·행동중재계획)로 빈 칸만 채운다
-    const fill = () => {
-        const j = (...v: string[]) => v.map(x => (x || "").trim()).filter(Boolean).join("\n");
-        const auto = bip.MedicationStatus?.trim() ? ["학교에서 투약"] : [];
-        const flagsNext = PROFILE_FLAGS.filter(x => flags.includes(x) || auto.includes(x)).join(", ");
-        set({ ...mergeInto({ ...cur, learning: val("learning") }, {
-            learning: j(hand.comm),
-            health: j(hand.health, bip.MedicationStatus ? `복약: ${bip.MedicationStatus}` : ""),
-            life: j(hand.summary),
-            guide: j(hand.must && `꼭 해주세요: ${hand.must}`, hand.avoid && `피해주세요: ${hand.avoid}`, bip.ReinforcerInfo && `좋아하는 것: ${bip.ReinforcerInfo}`),
-        }, "empty"), comm: "", flags: flagsNext });
     };
     const dateVal = cur.date || today();
     const author = cur.author ?? bip.Teacher ?? "";
@@ -862,7 +849,6 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={card}>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button className="btn btn-secondary" onClick={fill}>📋 이미 있는 자료로 채우기</button>
                     <button className="btn btn-secondary" onClick={() => openPrint({ doc: "sections", heading: "학생정보 및 이해자료", s: head, meta: printMeta, sections: printSections, noClass: true, limit: 1 })}>🖨️ 미리보기·인쇄</button>
                     <button className="btn btn-primary" onClick={() => save({ ...bip, ProgressReport: JSON.stringify({ ...parseJson<any>(bip.ProgressReport, {}), profile: { ...cur, learning: val("learning"), comm: "", date: dateVal, author } }) })}>💾 저장</button>
                 </div>
@@ -870,9 +856,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                     <b>제출 의무가 없는 작성 도우미</b>입니다. 학교 양식을 쓸 때 <b>예시 문장 고르기(경은학교 학생 이해 체크리스트)</b>에서 맞는 항목을 눌러 초안을 만들고, 미리보기에서 한글(HWPX)로 저장해 쓰면 됩니다. 이 내용은 AI 분석에 쓰이지 않습니다. <b>경은PBS 지원 단계</b>는 이번 달 Tier 현황과 행동중재계획에서 자동으로 들어갑니다. 칸마다 2~4줄이면 A4 1쪽이 됩니다(○○은 채울 자리). 인적사항(주민번호·주소·연락처)은 적지 않습니다.
                 </div>
             </div>
-            {cur.source && <div style={{ fontSize: "0.78rem", color: "#92400e", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 8, padding: "6px 10px" }}>
-                📄 기본값은 <b>{cur.source}</b>에서 가져왔습니다. 지금 상황에 맞게 고쳐 쓰세요.
-            </div>}
+
             <div style={{ fontSize: "0.8rem", fontWeight: 700, color: total > PROFILE_LIMIT ? "#dc2626" : "#475569" }}>
                 본문 {total.toLocaleString()}자 / 권장 {PROFILE_LIMIT.toLocaleString()}자 이하{total > PROFILE_LIMIT ? " — 1쪽을 넘을 수 있습니다." : ""}
             </div>

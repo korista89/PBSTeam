@@ -3533,13 +3533,26 @@ def ensure_bip_sheet():
         logger.error(f"Error checking BIP sheet: {e}")
         return None
 
+def exclude_seeded_profile(record: dict) -> dict:
+    import json
+    try:
+        report = json.loads(record.get("ProgressReport") or "{}")
+    except (TypeError, ValueError):
+        return record
+    profile = report.get("profile") if isinstance(report, dict) else None
+    if isinstance(profile, dict) and profile.get("source"):
+        del report["profile"]
+        return {**record, "ProgressReport": json.dumps(report, ensure_ascii=False)}
+    return record
+
+
 def get_bip(student_code: str):
     """Get BIP for a student with caching."""
     clean_code = str(student_code).strip()
     cache_key = f"bip:{clean_code}"
     cached = get_cached(cache_key, ttl=30)  # 서버 인스턴스마다 따로 캐시한다. 길면 다른 교사가 저장한 내용이 늦게 보인다.
     if cached is not None:
-        return cached
+        return exclude_seeded_profile(cached)
 
     ws = ensure_bip_sheet()
     if not ws: return None
@@ -3548,6 +3561,7 @@ def get_bip(student_code: str):
         records = safe_get_all_records(ws)
         for r in records:
             if str(r.get("StudentCode")).strip() == clean_code:
+                r = exclude_seeded_profile(r)
                 set_cached(cache_key, r)
                 return r
         return None
@@ -3558,7 +3572,7 @@ def get_bip(student_code: str):
         return None
 
 def _archive_bip_row(ws, headers: list, row_index: int) -> dict:
-    old = dict(zip(headers, ws.row_values(row_index)))
+    old = exclude_seeded_profile(dict(zip(headers, ws.row_values(row_index))))
     if not any(str(v).strip() for k, v in old.items() if k != "StudentCode"):
         return old
     sheet = ws.spreadsheet
@@ -3588,6 +3602,8 @@ def _keep_documents(new: dict, old: dict) -> dict:
         except Exception:
             return {}
     filled = lambda x: bool(x) and (not isinstance(x, dict) or any(str(v).strip() for v in x.values()))
+    old = exclude_seeded_profile(old)
+    new = exclude_seeded_profile(new)
     o, n = load(old.get("ProgressReport")), load(new.get("ProgressReport"))
     new_plan = str(n.get("planNo") or 1) != str(o.get("planNo") or 1)
     kept = {k: v for k, v in o.items() if filled(v) and not filled(n.get(k)) and not (new_plan and k in PLAN_SCOPED_KEYS)}
@@ -3657,6 +3673,7 @@ def save_bip(bip_data: dict):
     Save or Update BIP.
     bip_data must include 'StudentCode'.
     """
+    bip_data = exclude_seeded_profile(bip_data)
     ws = ensure_bip_sheet()
     if not ws: return {"error": "Sheet access failed"}
 

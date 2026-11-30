@@ -1,6 +1,7 @@
 import json
+import re
 from app.services.sheets import tier_label
-from fastapi import APIRouter, Body, HTTPException, Depends
+from fastapi import APIRouter, Body, HTTPException, Depends, Response
 from pydantic import BaseModel
 from typing import Optional, Dict, Any, Literal
 from app.services.normalize import normalize_behavior_log
@@ -115,6 +116,36 @@ def get_student_bip(
     if isinstance(result, dict) and "error" in result:
         raise HTTPException(status_code=500, detail=result["error"])
     return result
+
+
+@router.post("/student-profile-export")
+def export_student_profile(
+    response: Response,
+    student_code: str = Body(embed=True),
+    user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    from app.services.sheets import get_bip
+
+    if not re.fullmatch(r"[0-9]{4}", student_code):
+        raise HTTPException(status_code=422, detail="학생코드를 확인해 주세요.")
+    check_student_scope(student_code, user)
+    ensure_analyzable(student_code)
+    response.headers["Cache-Control"] = "no-store"
+    record = get_bip(student_code) or {}
+    try:
+        report = json.loads(record.get("ProgressReport") or "{}")
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=503, detail="저장 자료를 읽을 수 없습니다.")
+    profile = report.get("profile") if isinstance(report, dict) else None
+    if not isinstance(profile, dict) or profile.get("source"):
+        return {"text": ""}
+    sections = []
+    for label, keys in (("학습면", ("learning", "comm")), ("생활면", ("life",))):
+        lines = [profile[key].strip() for key in keys
+                 if isinstance(profile.get(key), str) and profile[key].strip()]
+        if lines:
+            sections.append(label + "\n" + "\n".join(lines))
+    return {"text": "\n\n".join(sections)}
 
 
 @router.post("/students/{student_code}/bip")
