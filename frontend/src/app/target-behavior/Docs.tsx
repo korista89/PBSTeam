@@ -642,10 +642,14 @@ const cleanRemove = (base: string, target: string) =>
     base.replace(target, "").replace(/[ \t]{2,}/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim();
 
 // 학생정보 예시 문장 고르기: 경은학교 학생 이해 체크리스트(전 영역 교차 상반·추천 지원)
-function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds }: {
-    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[]; allPickedIds: Set<string>;
+function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds, recommendations }: {
+    value: string; onChange: (v: string) => void; groups: BankGroup[]; domains: ChecklistDomain[]; allPickedIds: Set<string>; recommendations?: BankGroup[];
 }) {
     const [styleIdx, setStyleIdx] = useState<Record<string, number>>({});
+    const details = React.useRef<HTMLDetailsElement>(null);
+    useEffect(() => {
+        if (recommendations?.length && details.current) details.current.open = true;
+    }, [recommendations]);
     const text = value || "";
 
     const matchedVariant = (domKey: string, opt: string): string | null => {
@@ -703,7 +707,7 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds 
     const totalCount = checklistCount + bankCount;
 
     return (
-        <details className="no-print" style={{ marginTop: 4, fontSize: "8.5pt" }}>
+        <details ref={details} className="no-print" style={{ marginTop: 4, fontSize: "8.5pt" }}>
             <summary style={{ cursor: "pointer", color: "#4338ca", fontWeight: 700 }}>
                 ＋ 예시 문장 고르기{totalCount ? ` (${totalCount}개 넣음)` : ""}
             </summary>
@@ -722,6 +726,22 @@ function ProfileSentencePicker({ value, onChange, groups, domains, allPickedIds 
                                 미선택 영역 &apos;미확인&apos; 일괄 채우기
                             </button>
                         </div>
+                        {!!recommendations?.length && (
+                            <div style={{ marginBottom: 8, padding: 8, background: "#eff6ff", borderRadius: 6 }}>
+                                <strong>전년도 자료에서 추천한 문장</strong>
+                                {recommendations.map(group => (
+                                    <div key={group.group} style={{ marginTop: 4 }}>
+                                        <div style={{ color: "#475569", fontWeight: 700 }}>{group.group}</div>
+                                        {group.items.map(sentence => (
+                                            <label key={sentence} style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                                                <input type="checkbox" checked={hasBank(sentence)} onChange={() => toggleBank(sentence)} />
+                                                <span>{sentence}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 8 }}>
                             {domains.map((dom, domIdx) => {
                                 const picked = dom.options.filter(opt => matchedVariant(dom.key, opt));
@@ -839,11 +859,37 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
     const [previousProfile, setPreviousProfile] = useState("");
     const [unheadedField, setUnheadedField] = useState("");
     const [previousDraft, setPreviousDraft] = useState<ReturnType<typeof buildProfileDraft> | null>(null);
+    const [appliedCount, setAppliedCount] = useState(0);
 
     const set = (patch: Record<string, string>) => store.set(patch);
     // 예전 '의사소통' 칸(comm)은 학습면에 합쳐 보여 주고, 고치면 학습면으로 옮긴다.
     const val = (f: string) => prose(f === "learning" ? [cur.learning, cur.comm].map(x => (x || "").trim()).filter(Boolean).join("\n") : cur[f] || "");
     const setVal = (f: string, v: string) => set(f === "learning" ? { learning: v, comm: "" } : { [f]: v });
+    const showPreviousDraft = () => {
+        const result = buildProfileDraft(previousProfile, unheadedField);
+        const patch = Object.fromEntries(Object.entries(result.draft).filter(([field]) => !val(field).trim()));
+        const count = Object.keys(patch).length;
+        if (patch.learning) patch.comm = "";
+        if (count) set(patch);
+        setAppliedCount(count);
+        setPreviousDraft(result);
+    };
+    const recommendations = useMemo(() => {
+        if (!previousDraft) return {};
+        return Object.fromEntries(PROFILE_ROWS.map(([, field]) => {
+            const grouped = new Map<string, string[]>();
+            const seen = new Set<string>();
+            for (const item of previousDraft.checklist) {
+                if (item.field !== field || seen.has(item.text)) continue;
+                grouped.set(item.label, [...(grouped.get(item.label) || []), item.text]);
+                seen.add(item.text);
+            }
+            const quotes = (previousDraft.sections[field] || []).filter(text => !seen.has(text));
+            if (quotes.length) grouped.set("전년도 기록에서 고른 문장", quotes);
+            const groups: BankGroup[] = [...grouped].map(([group, items]) => ({ group, items }));
+            return [field, groups];
+        }));
+    }, [previousDraft]);
     const flags = (cur.flags || "").split(", ").filter(Boolean);
     const toggleFlag = (x: string) => {
         const on = flags.includes(x);
@@ -891,6 +937,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                 groups={PROFILE_GROUPS[f] || []}
                 domains={CHECKLIST_DOMAINS.filter(d => d.section === f)}
                 allPickedIds={allPickedIds}
+                recommendations={recommendations[f]}
             />
         </div>]),
     ];
@@ -918,7 +965,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                         rows={4} placeholder="실명과 연락처를 지우고 학습면·생활면·건강면·기타 유의사항을 붙여넣으세요." />
                 </label>
                 <p style={{ margin: "4px 0 8px", fontSize: "0.8rem", color: "#475569" }}>
-                    붙여넣은 원문은 이 화면에서만 처리됩니다. 전년도 내용이 지금도 맞는지 확인하고 반영하세요.
+                    붙여넣은 원문은 이 화면에서만 처리됩니다. 빈 칸에 초안을 넣고 해당 체크리스트를 엽니다. 전년도 내용이 지금도 맞는지 확인한 뒤 저장하세요.
                 </p>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     <label>
@@ -929,7 +976,7 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                         </select>
                     </label>
                     <button type="button" className="btn btn-secondary" disabled={!previousProfile.trim()}
-                        onClick={() => setPreviousDraft(buildProfileDraft(previousProfile, unheadedField))}>초안과 예시 문장 보기</button>
+                        onClick={showPreviousDraft}>초안과 예시 문장 보기</button>
                 </div>
                 {previousDraft && (
                     <div style={{ display: "grid", gap: 8, marginTop: 10 }}>
@@ -939,27 +986,12 @@ export function ProfileStep({ head, bip, setBip, save, tier }: {
                         {previousDraft.skipped > 0 && (
                             <p role="status" style={{ margin: 0 }}>항목을 알 수 없거나 식별 정보가 포함된 {previousDraft.skipped}줄은 후보에서 제외했습니다.</p>
                         )}
-                        {PROFILE_ROWS.map(([title, field]) => {
-                            const draft = previousDraft.draft[field];
-                            if (!draft) return null;
-                            const checklist = previousDraft.checklist.filter(item => item.field === field);
-                            const recommended = new Set(checklist.map(item => item.text));
-                            const quotes = previousDraft.sections[field].filter(text => !recommended.has(text));
-                            const groups = [
-                                ...checklist.map(item => ({ group: item.label, items: [item.text] })),
-                                ...(quotes.length ? [{ group: "전년도 기록에서 고른 문장", items: quotes }] : []),
-                            ];
-                            return (
-                                <div key={field} style={{ borderTop: "1px solid #e2e8f0", paddingTop: 6 }}>
-                                    <strong>{title} 초안</strong>
-                                    <p style={{ margin: "4px 0", fontSize: "0.85rem" }}>{draft}</p>
-                                    <button type="button" className="btn btn-secondary" disabled={Boolean(val(field).trim())}
-                                        onClick={() => { if (!val(field).trim()) setVal(field, draft); }}>빈 칸에 초안 넣기</button>
-                                    <SentencePicker value={val(field)} onChange={value => setVal(field, value)}
-                                        groups={groups} label="예시 문장·체크리스트 추천 고르기" />
-                                </div>
-                            );
-                        })}
+                        {Object.keys(previousDraft.draft).length > 0 && (
+                            <p role="status" style={{ margin: 0 }}>
+                                {appliedCount > 0 ? `빈 칸 ${appliedCount}개에 초안을 넣었습니다. ` : ""}
+                                아래 표의 체크리스트에서 추천 문장을 확인하세요.
+                            </p>
+                        )}
                     </div>
                 )}
             </section>
